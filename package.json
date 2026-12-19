@@ -1,0 +1,31 @@
+{
+  "name": "bih-crm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=backend/.env backend/src/index.js",
+    "dev": "npm run dev:frontend",
+    "build": "vite build frontend",
+    "start:atlas": "npm start",
+    "migrate:atlas": "node --env-file=backend/.env backend/src/migrate-atlas.js",
+    "connect:atlas": "npm run migrate:atlas -- --require-stopped && npm start",
+    "dev:frontend": "vite frontend",
+    "dev:backend": "node --watch --env-file=backend/.env backend/src/index.js"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "bcryptjs": "^3.0.3",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.1",
+    "helmet": "^8.3.0",
+    "lucide-react": "^0.468.0",
+    "mongoose": "^8.24.7",
+    "nodemailer": "^9.0.5",
+    "pdfkit": "0.19.1",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "tailwindcss": "^4.3.3",
+    "vite": "^7.3.7",
+    "zod": "^4.6.7"
+  }
+}

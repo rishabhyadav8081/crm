@@ -1,0 +1,49 @@
+# Brands in House CRM
+
+React and Express agency workspace backed by MongoDB Atlas.
+
+## Run the CRM
+
+Use Node.js 22.12 or newer. Install dependencies with `npm ci` on a new checkout. Keep the Atlas connection and administrator settings in `backend/.env`.
+
+Open two terminals in the CRM folder.
+
+- Backend on port 3000 — run `npm run dev:backend`. It restarts when backend source files change.
+- Frontend on port 5173 — run `npm run dev`.
+
+Open [http://localhost:5173](http://localhost:5173). Vite proxies API, photo and live alert requests to the backend on port 3000. The backend connects to Atlas before accepting requests. All CRM records and login sessions are read from and written to Atlas. You can check backend health at [http://localhost:3000/api/health](http://localhost:3000/api/health).
+
+If an older CRM process already occupies port 3000, stop it once with Ctrl+C in its original terminal before starting the new backend in watch mode. For production, `NODE_ENV=production npm start` keeps the combined frontend and API deployment using the configured HTTPS origin.
+
+## Existing records stored on the Mac
+
+Stop the old CRM before running `npm run connect:atlas`. This one-time command copies and verifies existing local records before starting the Atlas-backed CRM. Record IDs are preserved, conflicts stop the copy, and sessions are excluded. Afterward, use `npm start` for normal operation and sign in again.
+
+## Folder structure
+
+- `frontend/` contains React pages, components and CSS.
+- `backend/` contains the API, MongoDB models and private `.env`.
+- `shared/` contains workflow stages, roles and record definitions.
+
+## Google Drive handoff files
+
+On a project you currently own, open **Submit your step → Handoff files**. Attach an existing Google Drive file or folder with a descriptive name, or choose/drop files and click **Upload to Drive** after automatic uploads are configured. Write the handoff note and pass the step. The next owner sees the links in the project and receives an in-app notice while the CRM is open. The links stay in the project's activity history.
+
+### Set up direct uploads
+
+1. Open the dedicated `crm` folder in Drive. Copy the ID after `/folders/` in its URL. Give the editor and other assigned staff access in Drive. Check this with a staff Google account before using it for real footage.
+2. In [Google Cloud Console](https://console.cloud.google.com/), enable the **Google Drive API**. Set up the OAuth consent screen for the company’s Drive account. Use an **Internal** OAuth app if your Google Workspace organisation supports it. For an External app in Testing, add the Drive account as a test user. Drive refresh tokens issued in Testing expire after seven days.
+3. Create an OAuth client of type **Web application** and add `https://developers.google.com/oauthplayground` as an authorised redirect URI. Open [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), use the gear menu to select **Use your own OAuth credentials**, enter that client ID and secret, and leave access type set to **Offline**.
+4. Authorise the `https://www.googleapis.com/auth/drive` scope with a Google account that can add files to the dedicated folder, then exchange the authorisation code for tokens. For the existing My Drive folder, use a dedicated team account with access to that folder and as little unrelated Drive access as possible.
+5. Add these values locally to `backend/.env`. Keep the client secret and refresh token private.
+
+   ```dotenv
+   DRIVE_FOLDER_ID=
+   DRIVE_CLIENT_ID=
+   DRIVE_CLIENT_SECRET=
+   DRIVE_REFRESH_TOKEN=
+   ```
+
+6. Restart the backend and refresh the CRM. As the current Shoot assignee, upload a small test clip, pass the step, and check that the next staff member can open the Drive link. Before using cloud hosting or a reverse proxy, verify it allows requests of at least 4 MiB on the Drive upload route.
+
+Files upload in chunks to the configured folder and are named using the project, step, a unique reference, and the original filename. A file can be up to 20 GB. Keep the page open while uploading. If a chunk is interrupted, click **Upload to Drive** again to resume in the same page while the backend is still running. If you reload or the backend restarts, find completed files in Drive and attach their links or select the remaining files again. Removing an attachment from the handoff leaves the uploaded file in Drive. Drive permissions control who can open the links.

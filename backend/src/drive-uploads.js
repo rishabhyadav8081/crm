@@ -1,0 +1,139 @@
+import express from 'express'
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { hasActiveProjectWork } from '../../shared/workspace.js'
+import { must } from './access.js'
+import { records } from './db.js'
+
+const chunkSize = 4 * 1024 * 1024
+const uploadLimit = 20 * 1024 ** 3
+const id = z.string().regex(/^[a-f\d]{24}$/)
+const uploadDetails = z.object({
+  name: z.string().trim().min(1).max(255),
+  size: z.number().int().positive().max(uploadLimit),
+  type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/).max(100),
+  version: z.iso.datetime()
+})
+const sessions = new Map()
+let token
+let tokenRequest
+
+function settings() {
+  const { DRIVE_FOLDER_ID: folderId, DRIVE_CLIENT_ID: clientId, DRIVE_CLIENT_SECRET: clientSecret,
+    DRIVE_REFRESH_TOKEN: refreshToken } = process.env
+  return { folderId, clientId, clientSecret, refreshToken,
+    enabled: /^[\w-]+$/.test(folderId || '') && Boolean(clientId && clientSecret && refreshToken) }
+}
+async function googleToken(config) {
+  if (token?.expires > Date.now()) return token.value
+  tokenRequest ??= (async () => {
+    const response = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', signal: AbortSignal.timeout(20000),
+      body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret,
+        refresh_token: config.refreshToken, grant_type: 'refresh_token' })
+    }).catch(() => null)
+    must(response?.ok, 503, 'Google Drive authorization failed. Ask your admin to check the Drive connection.')
+    const result = await response.json()
+    must(result.access_token, 503, 'Google Drive did not return an access token.')
+    token = { value: result.access_token, expires: Date.now() + (result.expires_in - 60) * 1000 }
+    return token.value
+  })().finally(() => { tokenRequest = null })
+  return tokenRequest
+}
+
+export function driveUploadName(project, original, key) {
+  const clean = value => String(value).normalize('NFC').replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, '-').trim()
+  const file = clean(original)
+  const extension = file.match(/\.[a-z\d]{1,12}$/i)?.[0] || ''
+  const base = extension ? file.slice(0, -extension.length) : file
+  return [clean(project.title).slice(0, 45), clean(project.status).slice(0, 32), key.slice(0, 8), base.slice(0, 76)]
+    .filter(Boolean).join(' - ') + extension
+}
+
+async function driveRequest(url, options) {
+  const response = await fetch(url, { ...options, redirect: 'manual', signal: AbortSignal.timeout(60000) }).catch(() => null)
+  must(response, 503, 'Google Drive did not respond. Retry the upload.')
+  return response
+}
+async function checkOwner(projectId, user, version) {
+  const project = await records.projects.findById(id.parse(projectId)).lean()
+  must(project && hasActiveProjectWork(project, user.id), 403,
+    'Only staff with active work on this stage can upload handoff files.')
+  must(project.updatedAt?.toISOString() === version, 409, 'This step changed. Reopen the project to upload files.')
+  return project
+}
+
+export function mountDriveUploads(app) {
+  const path = '/api/projects/:id/drive-uploads'
+  app.get('/api/handoff-drive', (_req, res) => {
+    const { enabled, folderId } = settings()
+    res.json({ enabled, folderUrl: /^[\w-]+$/.test(folderId || '') ? 'https://drive.google.com/drive/folders/' + folderId : null,
+      chunkSize, uploadLimit })
+  })
+  app.post(path, async (req, res) => {
+    const config = settings()
+    must(config.enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
+    const file = uploadDetails.parse(req.body)
+    const project = await checkOwner(req.params.id, req.user, file.version)
+    for (const [key, session] of sessions) if (session.expires < Date.now() && !session.busy) sessions.delete(key)
+    must(sessions.size < 100, 429, 'The Drive upload queue is full. Try again later.')
+    const key = randomUUID()
+    const name = driveUploadName(project, file.name, key)
+    const session = { file, project: req.params.id, owner: req.user.id, expires: Date.now() + 86_400_000, offset: 0, busy: true }
+    sessions.set(key, session)
+    try {
+      const accessToken = await googleToken(config)
+      const response = await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json',
+          'X-Upload-Content-Type': file.type, 'X-Upload-Content-Length': String(file.size) },
+        body: JSON.stringify({ name, parents: [config.folderId] })
+      })
+      const location = response.headers.get('location') || ''
+      must(response.ok && location.startsWith('https://www.googleapis.com/upload/drive/v3/files?'),
+        503, 'Drive could not start the upload. Ask your admin to check the folder and its permissions.')
+      session.url = location
+      session.name = name
+      res.status(201).json({ key })
+    } catch (error) {
+      sessions.delete(key)
+      throw error
+    } finally { session.busy = false }
+  })
+  app.put(path + '/:key', express.raw({ type: 'application/octet-stream', limit: chunkSize }), async (req, res) => {
+    const key = z.uuid().parse(req.params.key)
+    const session = sessions.get(key)
+    must(session && session.owner === req.user.id && session.project === req.params.id && session.expires >= Date.now(),
+      404, 'This upload session is unavailable. Remove the file and select it again.')
+    must(!session.busy, 409, 'An upload request is already in progress. Retry in a moment.')
+    must(Buffer.isBuffer(req.body), 415, 'Send a binary upload chunk.')
+    const { file } = session
+    const probe = req.body.length === 0
+    const start = Number(req.get('X-Upload-Offset'))
+    must(probe || (Number.isSafeInteger(start) && start >= 0 && start < file.size
+      && req.body.length === Math.min(chunkSize, file.size - start)), 422, 'Invalid upload chunk.')
+    session.busy = true
+    try {
+      await checkOwner(req.params.id, req.user, file.version)
+      if (session.result) return res.json(session.result)
+      if (!probe && start !== session.offset) return res.json({ offset: session.offset })
+      const response = await driveRequest(session.url, { method: 'PUT', headers: {
+        'Content-Type': file.type, 'Content-Length': String(req.body.length),
+        'Content-Range': probe ? 'bytes */' + file.size : 'bytes ' + start + '-' + (start + req.body.length - 1) + '/' + file.size
+      }, body: req.body })
+      if (response.status === 308) {
+        const range = response.headers.get('range')
+        session.offset = range ? Number(range.split('-').at(-1)) + 1 : 0
+        return res.json({ offset: session.offset })
+      }
+      if (response.status === 404 || response.status === 410) sessions.delete(key)
+      must(response.ok, response.status === 404 || response.status === 410 ? 404 : 503,
+        response.status === 404 || response.status === 410
+          ? 'The Drive upload expired. Remove the file and select it again.' : 'Drive did not accept the upload chunk. Retry the upload.')
+      const saved = await response.json()
+      must(/^[\w-]+$/.test(saved.id || ''), 503, 'Drive did not confirm the saved file.')
+      session.result = { attachment: { name: session.name, url: 'https://drive.google.com/file/d/' + saved.id + '/view' } }
+      session.expires = Date.now() + 15 * 60_000
+      return res.json(session.result)
+    } finally { session.busy = false }
+  })
+}

@@ -1,0 +1,39 @@
+import { useSelectDelete } from './SelectDelete.jsx'
+import React, { useState } from 'react'
+import { api, Badge, Avatar, RowNumber, latestFirst } from './ui.jsx'
+
+export function Team({ team, user, refresh }) {
+  const [error, setError] = useState('')
+  const [working, setWorking] = useState('')
+  async function update(event, person) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setError('')
+    setWorking(person._id)
+    try {
+      await api('/team/' + person._id, 'PATCH', { role: form.get('role'), active: form.get('active') === 'true' })
+      await refresh()
+    } catch (problem) { setError(problem.message) }
+    finally { setWorking('') }
+  }
+  const selection = useSelectDelete({ enabled: user.role === 'admin', items: team.filter(person => person.role !== 'admin'),
+    path: person => '/team/' + person._id, refresh, describe: person => person.name,
+    warning: 'This removes the selected accounts from the team and signs them out. Their existing project records are kept.' })
+  return <>
+    <div className="page-head"><div><h1>Team</h1><p>{user.role === 'admin' ? 'Manage roles, suspend access, or delete team accounts.' : 'Your active teammates.'}</p></div></div>
+    {error && <p className="error" role="alert">{error}</p>}
+    <section className="panel team-list">
+      {user.role === 'admin' && <div className="toolbar">{selection.controls}</div>}{selection.feedback}
+      {[...team].sort(latestFirst).map((person, index) => <div className="team-row" key={person._id + person.active + person.role}>
+        <span className="team-avatar"><RowNumber index={index} />{person.role !== 'admin' && selection.checkbox(person)}<Avatar person={person} /></span>
+        <div><strong>{person.name}</strong><p>{[person.email, person.specialty].filter(Boolean).join(' · ')}</p>{person.phone && <p>{person.phone}</p>}{person.bio && <p>{person.bio}</p>}</div>
+        {user.role === 'admin' && person.role !== 'admin' ? <form onSubmit={event => update(event, person)}>
+          <select aria-label={'Role for ' + person.name} name="role" defaultValue={person.role}><option value="staff">Staff</option><option value="manager">Manager</option></select>
+          <select aria-label={'Access for ' + person.name} name="active" defaultValue={String(person.active)}><option value="false">Suspended</option><option value="true">Active</option></select>
+          <button className="button secondary" disabled={Boolean(working)}>{working === person._id ? 'Saving…' : 'Save'}</button>
+        </form> : person.role && <span className="capitalize">{person.role}</span>}
+        {person.active !== undefined && <Badge status={person.active ? 'Active' : 'Suspended'} />}
+      </div>)}
+    </section>
+  </>
+}

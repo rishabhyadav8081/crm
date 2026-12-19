@@ -1,0 +1,89 @@
+import mongoose from 'mongoose'
+import { roles, sections } from '../../shared/workspace.js'
+
+const { Schema } = mongoose
+const timestamps = { timestamps: true }
+export const User = mongoose.model('User', new Schema({
+  name: String, email: { type: String, unique: true }, password: { type: String, select: false },
+  role: { type: String, enum: roles, default: 'staff' },
+  specialty: String, phone: String, bio: String, avatarVersion: String, avatar: { type: Buffer, select: false }, active: { type: Boolean, default: true }, deletedAt: Date
+}, timestamps))
+export const Session = mongoose.model('Session', new Schema({
+  token: { type: String, unique: true }, user: Schema.Types.ObjectId,
+  expires: { type: Date, expires: 0 }
+}))
+const workflowStep = new Schema({
+  label: String, assignee: String, instructions: String,
+  contributors: { type: [{ _id: false, assignee: String, instructions: String, substageId: String, title: String }], default: undefined }
+}, { _id: false })
+const voiceMessage = new Schema({ key: String, type: String, bytes: Buffer }, { _id: false })
+const models = {}
+for (const [section, { fields }] of Object.entries(sections)) {
+  const schema = new Schema({
+    ...Object.fromEntries(fields.map(([key, , type]) => [key, type === 'money' ? Number : String])),
+    owner: String, status: String, paidOn: String,
+    ...(['expenses', 'bills'].includes(section) ? {
+      campaignAllocations: { type: [{ _id: false, resourceId: String, resource: String, quantity: Number, amount: Number }], default: undefined },
+      campaignId: String, campaignResourceId: String, campaignQuantity: Number, campaignResource: String,
+      ...(section === 'bills' ? { campaign: String } : {})
+    } : {}),
+    ...(section === 'bills' ? { payments: { type: [new Schema({
+      amount: Number, date: String, method: String, reference: String, actor: String, actorId: String
+    })], default: undefined } } : {}),
+    ...(section === 'purchases' ? { expectedReceiptAt: Date, expectedReceiptDate: String, decisionNote: String } : {}),
+    ...(section === 'projects' ? {
+      workflow: { type: [workflowStep], default: undefined }, step: Number, stepStartedAt: Date,
+      voiceMessages: { type: [voiceMessage], select: false, default: undefined }
+    } : {}),
+    history: [{ _id: false, status: String, action: String, note: String, contributionStep: Number, contributionId: String, fromStep: String, recipient: String, voiceKey: String, attachments: { type: [{ _id: false, name: String, url: String }], default: undefined }, actor: String, actorId: String, at: Date }]
+  }, timestamps)
+  schema.index({ createdAt: -1 })
+  models[section] = mongoose.model(section, schema)
+}
+export const records = models
+export const WorkflowTemplate = mongoose.model('WorkflowTemplate', new Schema({
+  title: { type: String, unique: true }, workflow: [workflowStep]
+}, timestamps))
+
+const taskSchema = new Schema({
+  title: String, description: String, deadline: String, owner: String,
+  assignees: [String], status: String, revision: { type: Number, default: 0 },
+  activity: [{ kind: String, text: String, actor: String, actorName: String, at: Date }]
+}, timestamps)
+taskSchema.index({ assignees: 1, createdAt: -1 })
+export const Task = mongoose.model('Task', taskSchema)
+
+export const Budget = mongoose.model('Budget', new Schema({
+  month: { type: String, unique: true }, amount: Number,
+  vendorBudgets: { type: [{ _id: false, vendor: String, amount: Number }], default: undefined }
+}, timestamps))
+const alertSchema = new Schema({
+  title: { type: String, required: true },
+  description: { type: String, required: true },
+  author: { type: String, required: true },
+  authorName: String,
+  assignee: { type: String, required: true },
+  assigneeName: String,
+  status: { type: String, enum: ['open', 'resolved'], default: 'open' },
+  acknowledgedAt: Date,
+  resolvedAt: Date,
+  resolvedBy: String,
+  commentCount: { type: Number, default: 0 },
+  comments: [{ text: String, author: String, authorName: String, at: Date }]
+}, timestamps)
+alertSchema.index({ createdAt: -1 })
+export const Alert = mongoose.model('Alert', alertSchema)
+
+export async function connect(uri) {
+  if (!uri) throw new Error('Set MONGODB_URI in backend/.env.')
+  await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 5000
+  })
+  await Promise.all([User, Session, Budget, Alert, WorkflowTemplate, Task, ...Object.values(records)].map(model => model.init()))
+  return mongoose.connection.name
+}
+
+export const CampaignPlan = mongoose.model('CampaignPlan', new Schema({
+  title: String, project: String, date: String, notes: String,
+  lines: [{ _id: false, resourceId: String, resource: String, category: String, quantity: Number, rate: Number, actual: Number }]
+}, timestamps))

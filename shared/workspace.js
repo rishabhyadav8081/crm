@@ -1,0 +1,71 @@
+export const roles = ['admin', 'manager', 'staff']
+export const specialties = ['Camera', 'Editor', 'Designer', 'Developer', 'Other']
+export const stages = ['Production', 'Editing', 'Manager review', 'Complete']
+export const assignments = ['producer', 'editor', 'reviewer']
+export const sections = {
+  projects: { label: 'Projects', singular: 'project', description: 'Assignments, deadlines and production handoffs.', fields: [
+    ['title', 'Project name'], ['client', 'Client', 'client'], ['deadline', 'Deadline', 'date'],
+    ['producer', 'Production owner', 'person'], ['editor', 'Editing owner', 'person', true],
+    ['reviewer', 'Review manager', 'manager'], ['notes', 'Brief / deliverables', 'textarea', true]
+  ] },
+  clients: { label: 'Clients', singular: 'client', description: 'Keep client contacts and project relationships in one place.', fields: [
+    ['title', 'Company name'], ['contact', 'Contact person'], ['email', 'Email', 'email', true],
+    ['phone', 'Phone', 'tel', true], ['notes', 'Notes', 'textarea', true]
+  ] },
+  purchases: { label: 'Purchase requests', singular: 'purchase request', description: 'Raise requirements and track approvals.', fields: [
+    ['title', 'Requirement'], ['amount', 'Estimated cost (₹)', 'money'], ['date', 'Needed by', 'date'],
+    ['notes', 'Reason / specification', 'textarea']
+  ] },
+  vendors: { label: 'Vendors', singular: 'vendor', description: 'Manage vendor contacts for purchases and billing.', fields: [
+    ['title', 'Vendor name'], ['contact', 'Contact person', 'text', true], ['email', 'Email', 'email', true],
+    ['phone', 'Phone', 'tel', true], ['category', 'Service or category', 'text', true],
+    ['gstin', 'GSTIN', 'text', true], ['address', 'Billing address', 'textarea', true], ['notes', 'Notes', 'textarea', true]
+  ] },
+  bills: { label: 'Client bills', singular: 'bill', description: 'Track invoices, due dates and payments.', fields: [
+    ['title', 'Invoice reference'], ['vendor', 'Vendor', 'vendor'], ['amount', 'Invoice total (₹)', 'money'],
+    ['invoiceDate', 'Invoice date', 'date', true], ['date', 'Due date', 'date'], ['notes', 'Notes', 'textarea', true]
+  ] },
+  expenses: { label: 'Expenses', singular: 'expense', description: 'Track direct expenses and vendor payments against your monthly budget.', fields: [
+    ['title', 'Expense description'], ['campaign', 'Campaign', 'text', true], ['amount', 'Amount (₹)', 'money'],
+    ['date', 'Expense date', 'date'], ['category', 'Category', 'text', true],
+    ['reference', 'Receipt or payment reference', 'text', true], ['notes', 'Notes', 'textarea', true]
+  ] }
+}
+export const initialStatus = { projects: stages[0], purchases: 'Pending', bills: 'Unpaid' }
+
+export const paymentMethods = ['Bank transfer', 'UPI', 'Cash', 'Card', 'Cheque', 'Other']
+export const billPaid = bill => bill.status === 'Paid' ? bill.amount
+  : (bill.payments || []).reduce((total, payment) => total + payment.amount, 0)
+export const billBalance = bill => bill.amount - billPaid(bill)
+export function billStatus(bill, today) {
+  if (bill.status === 'Paid') return 'Paid'
+  if (bill.date && bill.date < today) return 'Overdue'
+  return billPaid(bill) ? 'Partially paid' : 'Unpaid'
+}
+
+export const defaultWorkflow = ['Get description', 'Shoot', 'Edit', 'Creative', 'Post']
+export const projectOwner = project => project.workflow?.length
+  ? project.workflow[project.step]?.assignee
+  : project[assignments[stages.indexOf(project.status)]]
+
+
+export const projectStepState = project => project.status === 'Complete'
+  ? 'Completed' : project.stepStartedAt ? 'In progress' : 'Assigned'
+
+export function currentHandoff(project) {
+  const latest = project.history?.findLast(entry => entry.fromStep)
+  return latest?.recipient === projectOwner(project) && latest?.status === project.status ? latest : undefined
+}
+
+export const substageKey = person => person.substageId || person.assignee
+
+export const contributorSubmitted = (project, person, step = project.step) =>
+  Boolean(project.history?.some(entry => entry.contributionStep === step && entry.actorId === person.assignee &&
+    (entry.contributionId || '') === (person.substageId || '')))
+
+export const stepContributor = (project, userId) =>
+  project.workflow?.[project.step]?.contributors?.find(person =>
+    person.assignee === userId && !contributorSubmitted(project, person))
+
+export const hasActiveProjectWork = (project, userId) =>
+  project.status !== 'Complete' && (projectOwner(project) === userId || Boolean(stepContributor(project, userId)))
