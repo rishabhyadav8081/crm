@@ -1,8 +1,10 @@
+import { roleLabel } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useState } from 'react'
 import { api, Badge, Avatar, RowNumber, latestFirst } from './ui.jsx'
 
 export function Team({ team, user, refresh }) {
+  const accountManager = team.find(person => person.role === 'account_manager')
   const [error, setError] = useState('')
   const [working, setWorking] = useState('')
   async function update(event, person) {
@@ -28,10 +30,12 @@ export function Team({ team, user, refresh }) {
         <span className="team-avatar"><RowNumber index={index} />{person.role !== 'admin' && selection.checkbox(person)}<Avatar person={person} /></span>
         <div><strong>{person.name}</strong><p>{[person.email, person.specialty].filter(Boolean).join(' · ')}</p>{person.phone && <p>{person.phone}</p>}{person.bio && <p>{person.bio}</p>}</div>
         {user.role === 'admin' && person.role !== 'admin' ? <form onSubmit={event => update(event, person)}>
-          <select aria-label={'Role for ' + person.name} name="role" defaultValue={person.role}><option value="staff">Staff</option><option value="manager">Manager</option></select>
+          <select aria-label={'Role for ' + person.name} name="role" defaultValue={person.role}><option value="staff">Staff</option><option value="manager">Manager</option>
+            {(person.role === 'staff' || person.role === 'account_manager') && <option value="account_manager"
+              disabled={Boolean(accountManager && accountManager._id !== person._id)}>Account Manager</option>}</select>
           <select aria-label={'Access for ' + person.name} name="active" defaultValue={String(person.active)}><option value="false">Suspended</option><option value="true">Active</option></select>
           <button className="button secondary" disabled={Boolean(working)}>{working === person._id ? 'Saving…' : 'Save'}</button>
-        </form> : person.role && <span className="capitalize">{person.role}</span>}
+        </form> : person.role && <span className="capitalize">{roleLabel(person.role)}</span>}
         {person.active !== undefined && <Badge status={person.active ? 'Active' : 'Suspended'} />}
       </div>)}
     </section>

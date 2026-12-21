@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AlarmClock, ChartNoAxesCombined, Building2, ClipboardList, FolderKanban, LayoutDashboard, LogOut, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
-import { assignments, sections } from '../../shared/workspace.js'
+import { accountsAccess, management, roleLabel, assignments, sections } from '../../shared/workspace.js'
 import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
 import { ProjectMonitor } from './ProjectMonitor.jsx'
 import { ActiveWork } from './ActiveWork.jsx'
@@ -42,8 +42,9 @@ function Workspace({ user, onLogout, onProfile }) {
   const { alerts, alertNotice, alertsError, refresh: refreshAlerts, dismissAlert } = useAlerts(user)
   const { notice: handoffNotice, dismiss: dismissHandoff } = useHandoffNotices(user._id)
   const unreadAlerts = alerts.filter(alert => isUnread(alert, user)).length
-  const groups = user.role === 'staff'
-    ? [['Workspace', navigation[0][1].filter(([value]) => !['clients', 'overview'].includes(value))], ['Operations', navigation[1][1].slice(0, 1)]] : navigation
+  const groups = navigation.filter(([name]) => name !== 'Accounts' || accountsAccess(user))
+    .map(([name, items]) => [name, name === 'Workspace' && !management(user)
+      ? items.filter(([value]) => !['clients', 'overview'].includes(value)) : items])
   const [section, routeId, routeMode] = page.split('/')
   const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : 'active'
   const project = selected === 'projects' && routeId ? workspace?.projects.find(item => item._id === routeId) : null
@@ -142,7 +143,7 @@ function Workspace({ user, onLogout, onProfile }) {
           className={selected === value ? 'active' : ''} onClick={() => { setMenu(false); if (value === 'alerts') setAlertFocus(null) }}><Icon size={19} />{label(value, user)}
           {value === 'alerts' && unreadAlerts > 0 && <span className="alert-nav-count" aria-label={unreadAlerts + ' unacknowledged alerts'}>{unreadAlerts}</span>}</a>)}
       </div>)}</nav>
-      <div className="side-account"><button className="account-profile" onClick={() => setProfile(true)} aria-label="Edit profile"><Avatar person={user} /><span><strong>{user.name}</strong><small>{user.role}</small></span></button>
+      <div className="side-account"><button className="account-profile" onClick={() => setProfile(true)} aria-label="Edit profile"><Avatar person={user} /><span><strong>{user.name}</strong><small>{roleLabel(user.role)}</small></span></button>
         <button className="icon-button" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></div>
     </aside>
     <div className="main-area">
@@ -161,7 +162,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'tasks' ? <Tasks key={page} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')
-            if (user.role !== 'staff' && (routeId === 'new' || (project && routeMode === 'edit'))) {
+            if (management(user) && (routeId === 'new' || (project && routeMode === 'edit'))) {
               const props = { record: project, team, user, data: workspace, close: back,
                 save: values => persist(values, false, { section: 'projects', record: project }) }
               return project && !project.workflow?.length ? <RecordForm section="projects" inline {...props} /> : <ProjectForm {...props} />

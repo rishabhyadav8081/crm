@@ -1,3 +1,4 @@
+import { management, accountsAccess } from '../../shared/workspace.js'
 import React from 'react'
 import { AlarmClock, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, CircleDollarSign, ClipboardList, FolderKanban, Plus } from 'lucide-react'
 import { projectOwner, stages } from '../../shared/workspace.js'
@@ -10,15 +11,15 @@ export function Overview({ data, team, user, go, open, add, unreadAlerts }) {
   const current = today()
   const month = current.slice(0, 7)
   const weekEnd = new Date(Date.parse(current) + 7 * 86400000).toISOString().slice(0, 10)
-  const manage = user.role !== 'staff'
+  const manage = management(user)
   const stats = [
     [FolderKanban, 'Active projects', active.length, 'projects', 'orange'],
     [CalendarDays, 'Due in 7 days', active.filter(p => p.deadline >= current && p.deadline <= weekEnd).length, 'projects', 'purple'],
     [AlarmClock, 'Red Alerts for you', unreadAlerts, 'alerts', 'red'],
     ...(manage ? [
-      [ClipboardList, 'Open purchase requests', data.purchases.filter(item => item.status === 'Pending').length, 'purchases', 'blue'],
-      [CircleDollarSign, 'Expenses this month', amount(sum(data.expenses.filter(item => item.date?.startsWith(month)))), 'expenses', 'green']
-    ] : [[ClipboardList, 'Waiting on you', active.filter(project => projectOwner(project) === user._id).length, 'projects', 'blue']])
+      [ClipboardList, 'Open purchase requests', data.purchases.filter(item => item.status === 'Pending').length, 'purchases', 'blue']
+    ] : [[ClipboardList, 'Waiting on you', active.filter(project => projectOwner(project) === user._id).length, 'projects', 'blue']]),
+    ...(accountsAccess(user) ? [[CircleDollarSign, 'Expenses this month', amount(sum(data.expenses.filter(item => item.date?.startsWith(month)))), 'expenses', 'green']] : [])
   ]
   return <>
     <section className="dashboard-hero">

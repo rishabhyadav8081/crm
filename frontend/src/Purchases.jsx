@@ -1,3 +1,4 @@
+import { management } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { ArrowUpRight, CalendarDays, Check, CircleCheck, ClipboardList, Clock3, Pencil, Plus, RefreshCw, Search, X } from 'lucide-react'
@@ -32,8 +33,8 @@ export function Purchases({ items, team, user, add, open, reload }) {
     path: item => '/records/purchases/' + item._id, refresh: reload })
   return <div className="purchase-page">
     <header className="purchase-masthead">
-      <div><h1>Purchase requests</h1><p>{user.role === 'staff' ? 'Submit equipment and supply requests, then track decisions and delivery.' : 'Review team requests, estimated costs, and expected deliveries.'}</p></div>
-      {user.role === 'staff' && <button className="button purchase-new" onClick={add}><Plus size={17} />New request</button>}
+      <div><h1>Purchase requests</h1><p>{!management(user) ? 'Submit equipment and supply requests, then track decisions and delivery.' : 'Review team requests, estimated costs, and expected deliveries.'}</p></div>
+      {!management(user) && <button className="button purchase-new" onClick={add}><Plus size={17} />New request</button>}
     </header>
     <div className="purchase-filters" aria-label="Filter requests by status">
       {filters.map(([label, value, Icon]) => <button type="button" key={label} aria-pressed={status === value}
@@ -62,7 +63,7 @@ export function Purchases({ items, team, user, add, open, reload }) {
           </button>
         </li>)}</ul>
       </> : <Empty title={items.length ? 'No matching requests' : 'No purchase requests yet'}
-        text={items.length ? 'Try a different search or status.' : user.role === 'staff' ? 'Your submitted requests will appear here.' : 'Staff requests will appear here for review.'} />}
+        text={items.length ? 'Try a different search or status.' : !management(user) ? 'Your submitted requests will appear here.' : 'Staff requests will appear here for review.'} />}
     </section>
   </div>
 }
@@ -79,7 +80,7 @@ export function PurchaseDetail({ record, team, user, close, edit, change }) {
   const savedReceipt = receiptInput(record.expectedReceiptAt)
   const pending = record.status === 'Pending'
   const canDecide = user.role === 'admin' && ['Pending', 'Approved', 'Declined'].includes(record.status)
-  const canEdit = pending && user.role === 'staff' && record.owner === user._id
+  const canEdit = pending && !management(user) && record.owner === user._id
   function select(value) { setDecision(value); setError('') }
   function openDecision(event, value) {
     event.preventDefault()

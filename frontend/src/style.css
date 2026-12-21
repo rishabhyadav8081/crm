@@ -21,7 +21,7 @@ h1 { font-size: clamp(2rem, 4vw, 2.9rem); font-weight: 740; letter-spacing: -.04
 h2 { font-size: 1.13rem; font-weight: 720; letter-spacing: -.02em; }
 p { color: #706260; }
 .brand { display: inline-flex; gap: 10px; align-items: center; color: #fffbf2; font: 700 1.7rem Georgia, serif; white-space: nowrap; }
-.brand-mark { width: 43px; height: auto; flex: none; border-radius: 5px; }
+.brand-mark { display: block; width: min(190px, 100%); height: auto; flex: none; border-radius: 5px; }
 .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
 .sidebar { background: #291416; color: #ead9d6; position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; padding: 26px 14px 14px; }
 .side-brand { flex-shrink: 0; margin: 0 10px 26px; display: flex; align-items: center; justify-content: space-between; }

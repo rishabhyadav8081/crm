@@ -1,3 +1,4 @@
+import { management } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Flag, Plus, RefreshCw } from 'lucide-react'
@@ -92,7 +93,7 @@ export function Tasks({ team, user, taskId, go }) {
   const [status, setStatus] = useState('')
   const [query, setQuery] = useState('')
   const [dialog, setDialog] = useState(null)
-  const manage = user.role !== 'staff'
+  const manage = management(user)
   const load = useCallback(async () => {
     try { setTasks(await api('/tasks')); setError('') }
     catch (problem) { setError(problem.message) }

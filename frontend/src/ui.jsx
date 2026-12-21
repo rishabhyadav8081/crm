@@ -1,3 +1,4 @@
+import { management } from '../../shared/workspace.js'
 import { allocationLineAmount, resourceAllocations } from '../../shared/campaigns.js'
 import { CampaignLinkFields } from './CampaignLinkFields.jsx'
 import React, { useEffect, useId, useRef, useState } from 'react'
@@ -144,7 +145,7 @@ export function Person({ team, id, fallback }) {
 }
 
 export function Brand() {
-  return <div className="brand" aria-label="Brands in House"><img className="brand-mark" src="/favicon.svg" alt="" /><span>#inHouse</span></div>
+  return <div className="brand" aria-label="Brands in House"><img className="brand-mark" src="/brands-in-house.webp" alt="" /></div>
 }
 export function Badge({ status }) {
   const color = {
@@ -225,7 +226,7 @@ export function RecordForm({ section, record, defaults, team, data, close, save,
         </React.Fragment>
         const choices = {
           person: team.filter(person => person.active),
-          manager: team.filter(person => person.active && person.role !== 'staff'),
+          manager: team.filter(person => person.active && management(person)),
           client: data.clients, vendor: data.vendors
         }[type]
         const value = record?.[key] ?? defaults?.[key]

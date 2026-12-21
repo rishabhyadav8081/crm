@@ -1,3 +1,4 @@
+import { management, accountsAccess } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useState } from 'react'
 import { ArrowUpRight, Download, Pencil, Plus, Search, RefreshCw } from 'lucide-react'
@@ -148,7 +149,7 @@ export function RecordsView({ section, vendorId, expenseMonth, setExpenseMonth, 
   const [expenseVendor, setExpenseVendor] = useState('')
   const [vendor, setVendor] = useState(vendorId || '')
   const { label, singular, description } = sections[section]
-  const manage = user.role !== 'staff'
+  const manage = (['bills', 'expenses', 'vendors'].includes(section) ? accountsAccess(user) : management(user))
   const archive = section === 'projects' && manage && projectView === 'all'
   let items = data[section]
   const directExpenses = section === 'expenses' ? items.filter(item => item.date?.startsWith(month)) : []
@@ -274,7 +275,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
   const [working, setWorking] = useState(false)
   const [paying, setPaying] = useState('')
   const [selectedSubstage, setSelectedSubstage] = useState('')
-  const manage = user.role !== 'staff'
+  const manage = (['bills', 'expenses', 'vendors'].includes(section) ? accountsAccess(user) : management(user))
   const index = stages.indexOf(record.status)
   const isProject = section === 'projects'
   const owner = isProject ? projectOwner(record) : undefined

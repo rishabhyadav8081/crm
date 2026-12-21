@@ -1,3 +1,4 @@
+import { management } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { AlarmClock, ArrowUpRight, BellRing, MessageSquare, Plus } from 'lucide-react'
@@ -170,7 +171,7 @@ function AlertThread({ alertId, summary, user, team, close, refresh }) {
       await refresh()
     }
   })
-  const canResolve = alert && (user.role !== 'staff' || [alert.author, alert.assignee].includes(user._id))
+  const canResolve = alert && (management(user) || [alert.author, alert.assignee].includes(user._id))
   return <Dialog title={alert?.title || 'Red Alert'} close={close} busy={working}>
     <div className="detail-body alert-thread">
       {alert ? <>
