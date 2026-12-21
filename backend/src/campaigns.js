@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { administrator, management, must } from './access.js'
+import { accountsAccess, administrator, must } from './access.js'
 import { CampaignPlan, records } from './db.js'
 import { streamCampaignPdf } from './campaign-pdf.js'
 import { campaignPdfFilename } from '../../shared/campaign-pdf.js'
@@ -32,11 +32,11 @@ function withResourceIds(details) {
 
 export function mountCampaigns(app) {
   const path = '/api/campaign-plans'
-  function requireManagement(req, _res, next) {
-    must(management(req.user), 403, 'Manager access is required.')
+  function requireAccountsAccess(req, _res, next) {
+    must(accountsAccess(req.user), 403, 'Accounts access is required.')
     next()
   }
-  app.use(path, requireManagement)
+  app.use(path, requireAccountsAccess)
   app.get(path, async (_req, res) => {
     res.json(await CampaignPlan.find().sort({ updatedAt: -1, _id: -1 }).lean())
   })

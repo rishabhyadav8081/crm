@@ -3,11 +3,14 @@ import { roles, sections } from '../../shared/workspace.js'
 
 const { Schema } = mongoose
 const timestamps = { timestamps: true }
-export const User = mongoose.model('User', new Schema({
+const userSchema = new Schema({
   name: String, email: { type: String, unique: true }, password: { type: String, select: false },
   role: { type: String, enum: roles, default: 'staff' },
   specialty: String, phone: String, bio: String, avatarVersion: String, avatar: { type: Buffer, select: false }, active: { type: Boolean, default: true }, deletedAt: Date
-}, timestamps))
+}, timestamps)
+userSchema.index({ role: 1 }, { name: 'single_account_manager', unique: true,
+  partialFilterExpression: { role: 'account_manager', deletedAt: null } })
+export const User = mongoose.model('User', userSchema)
 export const Session = mongoose.model('Session', new Schema({
   token: { type: String, unique: true }, user: Schema.Types.ObjectId,
   expires: { type: Date, expires: 0 }

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { assignments, billBalance, billPaid, contributorSubmitted, currentHandoff, hasActiveProjectWork, initialStatus, paymentMethods, projectOwner, sections, stages, substageKey } from '../../shared/workspace.js'
 import { Budget, CampaignPlan, User, WorkflowTemplate, records } from './db.js'
-import { administrator, management, must } from './access.js'
+import { accountsAccess, administrator, management, must } from './access.js'
 import { streamInvoice } from './invoice.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
@@ -23,7 +23,9 @@ const paymentDetails = z.object({
   amount: money, date, method: z.enum(paymentMethods),
   reference: z.string().trim().max(160).default('')
 })
-const canRead = (section, user) => management(user) || ['projects', 'purchases'].includes(section)
+const accountSections = ['vendors', 'bills', 'expenses']
+const canManage = (section, user) => accountSections.includes(section) ? accountsAccess(user) : management(user)
+const canRead = (section, user) => canManage(section, user) || ['projects', 'purchases'].includes(section)
 function scope(section, user) {
   if (management(user)) return {}
   if (section === 'purchases') return { owner: user.id }
@@ -149,7 +151,7 @@ async function validateReferences(section, data) {
 }
 export function mountWorkspace(app) {
   app.get('/api/bills/:id/invoice.pdf', async (req, res) => {
-    must(management(req.user), 403, 'Manager access is required.')
+    must(accountsAccess(req.user), 403, 'Accounts access is required.')
     const bill = await records.bills.findById(id.parse(req.params.id)).lean()
     must(bill, 404, 'Bill not found.')
     const vendor = await records.vendors.findById(bill.vendor).lean()
@@ -238,7 +240,7 @@ export function mountWorkspace(app) {
     res.json({ deleted: true })
   })
   app.put('/api/budget/:month', async (req, res) => {
-    must(management(req.user), 403, 'Manager access is required.')
+    must(accountsAccess(req.user), 403, 'Accounts access is required.')
     const period = month.parse(req.params.month)
     const data = z.object({
       amount: money.or(z.literal(0)),
@@ -254,13 +256,13 @@ export function mountWorkspace(app) {
     res.json(await Budget.findOneAndUpdate({ month: period }, { $set: data }, { upsert: true, new: true }))
   })
   app.get('/api/budget/:month', async (req, res) => {
-    must(management(req.user), 403, 'Manager access is required.')
+    must(accountsAccess(req.user), 403, 'Accounts access is required.')
     res.json(await Budget.findOne({ month: month.parse(req.params.month) }))
   })
   app.post('/api/records/:section', async (req, res) => {
     const section = z.enum(Object.keys(sections)).parse(req.params.section)
-    if (section === 'purchases') must(req.user.role === 'staff', 403, 'Only staff can submit purchase requests.')
-    else must(management(req.user), 403, 'Manager access is required.')
+    if (section === 'purchases') must(!management(req.user), 403, 'Only staff can submit purchase requests.')
+    else must(canManage(section, req.user), 403, 'Access denied.')
     const data = await recordDetails(section, req.body)
     if (data.workflow) await validateWorkflow(data.workflow)
     const status = data.workflow?.[0].label || initialStatus[section]
@@ -387,7 +389,7 @@ export function mountWorkspace(app) {
         }
         if (current.status === status) action = 'Decision updated'
       } else if (section === 'bills') {
-        must(management(req.user), 403, 'Manager access is required.')
+        must(accountsAccess(req.user), 403, 'Accounts access is required.')
         must(current.status === 'Unpaid' && status === 'Paid', 409, 'This bill has already been marked paid.')
         must(!current.payments?.length, 409, 'Record a payment for the remaining balance.')
         filter.updatedAt = current.updatedAt
@@ -400,8 +402,8 @@ export function mountWorkspace(app) {
         $push: projectHistory || { history: { status, action, actor: req.user.name, actorId: req.user.id, at: new Date() } } }
     } else {
       if (section === 'purchases') {
-        must(req.user.role === 'staff' && current.owner === req.user.id, 403, 'Only the staff member who submitted this request can edit it.')
-      } else must(management(req.user), 403, 'Manager access is required.')
+        must(!management(req.user) && current.owner === req.user.id, 403, 'Only the staff member who submitted this request can edit it.')
+      } else must(canManage(section, req.user), 403, 'Access denied.')
       const data = await recordDetails(section, req.body, current)
       if (section === 'projects') {
         const { version } = z.object({ version: z.iso.datetime().optional() }).parse(req.body)

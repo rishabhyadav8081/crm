@@ -110,9 +110,20 @@ export function mountAuth(app) {
   app.patch('/api/team/:id', async (req, res) => {
     must(administrator(req.user), 403, 'Administrator access is required.')
     const userId = id.parse(req.params.id)
-    const changes = z.object({ role: z.enum(['manager', 'staff']), active: z.boolean() }).parse(req.body)
-    const user = await User.findOneAndUpdate({ _id: userId, deletedAt: null, role: { $ne: 'admin' } }, changes, { new: true })
-    must(user, 404, 'Editable team member not found.')
+    const changes = z.object({ role: z.enum(['manager', 'staff', 'account_manager']), active: z.boolean() }).parse(req.body)
+    const filter = { _id: userId, deletedAt: null, role: changes.role === 'account_manager'
+      ? { $in: ['staff', 'account_manager'] } : { $ne: 'admin' } }
+    let user
+    try {
+      user = await User.findOneAndUpdate(filter, changes, { new: true, runValidators: true })
+    } catch (error) {
+      if (changes.role === 'account_manager' && error.code === 11000) {
+        must(false, 409, 'Only one Account Manager is allowed. Change the current Account Manager’s role first.')
+      }
+      throw error
+    }
+    must(user, 404, changes.role === 'account_manager'
+      ? 'Choose a staff member to assign as Account Manager.' : 'Editable team member not found.')
     if (!changes.active) await Session.deleteMany({ user: userId })
     res.json(safeUser(user))
   })
