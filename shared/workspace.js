@@ -1,4 +1,7 @@
-export const roles = ['admin', 'manager', 'staff']
+export const roles = ['admin', 'manager', 'staff', 'account_manager']
+export const roleLabel = role => ({ admin: 'Admin', manager: 'Manager', staff: 'Staff', account_manager: 'Account Manager' })[role]
+export const management = user => user.role === 'admin' || user.role === 'manager'
+export const accountsAccess = user => user.role === 'admin' || user.role === 'account_manager'
 export const specialties = ['Camera', 'Editor', 'Designer', 'Developer', 'Other']
 export const stages = ['Production', 'Editing', 'Manager review', 'Complete']
 export const assignments = ['producer', 'editor', 'reviewer']

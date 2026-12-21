@@ -1,5 +1,5 @@
 import { rateLimit } from 'express-rate-limit'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import nodemailer from 'nodemailer'
 import { z } from 'zod'
@@ -40,6 +40,13 @@ async function startSession(res, user, status = 200) {
 
 export function mountAuth(app) {
   app.post('/api/register', authLimit, async (req, res) => {
+    // Only invited employees may self-register on a public deployment.
+    if (production && process.env.ALLOW_PUBLIC_REGISTRATION !== '1') {
+      const expected = process.env.EMPLOYEE_INVITE_CODE || ''
+      const supplied = typeof req.body?.inviteCode === 'string' ? req.body.inviteCode : ''
+      const hash = value => createHash('sha256').update(value).digest()
+      must(expected && supplied && timingSafeEqual(hash(expected), hash(supplied)), 403, 'Enter a valid employee invitation code.')
+    }
     const data = credentials.extend({
       name: z.string().trim().min(2).max(80), specialty: z.enum(specialties)
     }).parse(req.body)

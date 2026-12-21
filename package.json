@@ -10,7 +10,8 @@
     "migrate:atlas": "node --env-file=backend/.env backend/src/migrate-atlas.js",
     "connect:atlas": "npm run migrate:atlas -- --require-stopped && npm start",
     "dev:frontend": "vite frontend",
-    "dev:backend": "node --watch --env-file=backend/.env backend/src/index.js"
+    "dev:backend": "node --watch --env-file=backend/.env backend/src/index.js",
+    "start:production": "node server.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -27,5 +28,8 @@
     "tailwindcss": "^4.3.3",
     "vite": "^7.3.7",
     "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
