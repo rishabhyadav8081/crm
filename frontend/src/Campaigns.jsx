@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, CalendarDays, Download, Plus } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, CalendarDays, Download, Pencil, Plus } from 'lucide-react'
 import { campaignCategories, campaignCategoryFor, campaignEstimate, campaignResourceId, campaignUsage, shootChecklist } from '../../shared/campaigns.js'
 import { amount, api, Empty, formatDate, MoneyInput, paise, RowNumber } from './ui.jsx'
 import { useSelectDelete } from './SelectDelete.jsx'
@@ -120,16 +120,16 @@ function CampaignUsage({ plan, entries, open }) {
         <span>{usage}% of budget used</span>
       </div>}
       <div className="panel-head campaign-usage-heading"><h2>Resource usage</h2></div>
-      <div className="table-scroll"><table>
-        <thead><tr>{['Resource', 'Planned', 'Used', 'Quantity status'].map(label =>
-          <th scope="col" key={label}>{label}</th>)}</tr></thead>
-        <tbody>{rows.map(line => {
+      <div className="table-scroll mobile-records"><table role="table">
+        <thead role="rowgroup"><tr role="row">{['Resource', 'Planned', 'Used', 'Quantity status'].map(label =>
+          <th role="columnheader" scope="col" key={label}>{label}</th>)}</tr></thead>
+        <tbody role="rowgroup">{rows.map(line => {
           const remaining = line.quantity - line.used
-          return <tr key={line.id}>
-            <th scope="row">{line.resource}{line.removed && <small>Removed from plan</small>}</th>
-            <td><strong>{line.quantity}</strong> <small>· {amount(line.quantity * line.rate)}</small></td>
-            <td><strong>{line.used}</strong> <small>· {amount(line.cost)}</small></td>
-            <td><span className={'campaign-quantity-status' + (remaining < 0 ? ' resource-over' : '')}>
+          return <tr role="row" key={line.id}>
+            <th role="rowheader" scope="row">{line.resource}{line.removed && <small>Removed from plan</small>}</th>
+            <td role="cell" data-label="Planned"><strong>{line.quantity}</strong> <small>· {amount(line.quantity * line.rate)}</small></td>
+            <td role="cell" data-label="Used"><strong>{line.used}</strong> <small>· {amount(line.cost)}</small></td>
+            <td role="cell" data-label="Quantity status"><span className={'campaign-quantity-status' + (remaining < 0 ? ' resource-over' : '')}>
               {remaining < 0 ? Math.abs(remaining) + ' over plan' : remaining === 0 ? 'Fully used' : remaining + ' left'}
             </span></td>
           </tr>
@@ -138,12 +138,12 @@ function CampaignUsage({ plan, entries, open }) {
     </section>
     {!!records.length && <details className="panel campaign-linked-records">
       <summary>Linked expenses and bills <span>{records.length}</span></summary>
-      <div className="table-scroll"><table>
-        <thead><tr><th scope="col">Entry</th><th scope="col">Type</th><th scope="col">Date</th><th scope="col">Amount</th></tr></thead>
-        <tbody>{records.map(({ section, record }) => <tr key={section + '/' + record._id}>
-          <th scope="row"><button type="button" className="row-title" onClick={() => open(section, record)}>{record.title}</button></th>
-          <td>{section === 'bills' ? 'Client bill' : 'Expense'}</td>
-          <td>{formatDate(section === 'bills' ? record.invoiceDate : record.date)}</td><td>{amount(record.amount)}</td>
+      <div className="table-scroll mobile-records"><table role="table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Entry</th><th role="columnheader" scope="col">Type</th><th role="columnheader" scope="col">Date</th><th role="columnheader" scope="col">Amount</th></tr></thead>
+        <tbody role="rowgroup">{records.map(({ section, record }) => <tr role="row" key={section + '/' + record._id}>
+          <th role="rowheader" scope="row"><button type="button" className="row-title" onClick={() => open(section, record)}>{record.title}</button></th>
+          <td role="cell" data-label="Type">{section === 'bills' ? 'Client bill' : 'Expense'}</td>
+          <td role="cell" data-label="Date">{formatDate(section === 'bills' ? record.invoiceDate : record.date)}</td><td role="cell" data-label="Amount">{amount(record.amount)}</td>
         </tr>)}</tbody>
       </table></div>
     </details>}
@@ -208,18 +208,18 @@ export function Campaigns({ user, planId, returnMonth, go, entries, open }) {
     {items && <section className="panel">
       <div className="toolbar">{selection.controls}<button className="button secondary" onClick={load}>Refresh</button></div>
       {selection.feedback}
-      {items.length ? <div className="table-scroll"><table>
-        <thead><tr>{selection.active && <th>Select</th>}<th scope="col" className="row-number-column">No.</th><th>Campaign</th><th>Date</th><th>Resources</th><th>Estimate</th><th><span className="sr-only">Campaign actions</span></th></tr></thead>
-        <tbody>{items.map((item, index) => {
-          return <tr key={item._id}>{selection.active && <td>{selection.checkbox(item)}</td>}
-            <td className="row-number-column"><RowNumber index={index} /></td>
-            <th scope="row"><button className="row-title" onClick={() => go('campaigns/' + item._id)}>{item.title}</button>{item.project && <small>{item.project}</small>}</th>
-            <td>{formatDate(item.date)}</td><td>{item.lines.length}</td><td>{amount(campaignEstimate(item.lines))}</td>
-            <td><div className="campaign-row-actions">
-              <button className="button secondary" onClick={() => go('campaigns/' + item._id)}>Open</button>
-              <button type="button" className="button secondary" onClick={() => setEditor({ record: item })}>Edit</button>
-              <button type="button" className="button secondary" disabled={Boolean(downloading)} onClick={() => download(item)}
-                aria-label={'Download PDF for ' + item.title}><Download size={15} /> {downloading === item._id ? 'Preparing…' : 'Download PDF'}</button>
+      {items.length ? <div className="table-scroll mobile-records campaign-mobile-list"><table role="table">
+        <thead role="rowgroup"><tr role="row">{selection.active && <th role="columnheader">Select</th>}<th role="columnheader" scope="col" className="row-number-column">No.</th><th role="columnheader">Campaign</th><th role="columnheader">Date</th><th role="columnheader">Resources</th><th role="columnheader">Estimate</th><th role="columnheader"><span className="sr-only">Campaign actions</span></th></tr></thead>
+        <tbody role="rowgroup">{items.map((item, index) => {
+          return <tr role="row" key={item._id}>{selection.active && <td role="cell" className="mobile-record-select">{selection.checkbox(item)}</td>}
+            <td role="cell" className="row-number-column"><RowNumber index={index} /></td>
+            <th role="rowheader" scope="row"><button className="row-title" onClick={() => go('campaigns/' + item._id)}>{item.title}<ArrowUpRight className="campaign-title-arrow" size={15} aria-hidden="true" /></button>{item.project && <small>{item.project}</small>}</th>
+            <td role="cell" data-label="Date">{formatDate(item.date)}</td><td role="cell" className="mobile-record-extra">{item.lines.length}</td><td role="cell" data-label="Estimate">{amount(campaignEstimate(item.lines))}</td>
+            <td role="cell" className="mobile-record-actions"><div className="campaign-row-actions">
+              <button className="button secondary campaign-open-action" onClick={() => go('campaigns/' + item._id)}>Open</button>
+              <button type="button" className="button secondary campaign-edit-action" aria-label={'Edit ' + item.title} onClick={() => setEditor({ record: item })}><Pencil className="campaign-edit-icon" size={15} aria-hidden="true" /><span>Edit</span></button>
+              <button type="button" className="button secondary campaign-download-action" disabled={Boolean(downloading)} onClick={() => download(item)}
+                aria-label={'Download PDF for ' + item.title}><Download size={15} /><span>{downloading === item._id ? 'Preparing…' : 'Download PDF'}</span></button>
             </div></td>
           </tr>
         })}</tbody>

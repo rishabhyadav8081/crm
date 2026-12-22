@@ -28,7 +28,7 @@ export function Team({ team, user, refresh }) {
       {user.role === 'admin' && <div className="toolbar">{selection.controls}</div>}{selection.feedback}
       {[...team].sort(latestFirst).map((person, index) => <div className="team-row" key={person._id + person.active + person.role}>
         <span className="team-avatar"><RowNumber index={index} />{person.role !== 'admin' && selection.checkbox(person)}<Avatar person={person} /></span>
-        <div><strong>{person.name}</strong><p>{[person.email, person.specialty].filter(Boolean).join(' · ')}</p>{person.phone && <p>{person.phone}</p>}{person.bio && <p>{person.bio}</p>}</div>
+        <div className="team-row-info"><strong>{person.name}</strong><p>{[person.email, person.specialty].filter(Boolean).join(' · ')}</p>{person.phone && <p>{person.phone}</p>}{person.bio && <p>{person.bio}</p>}</div>
         {user.role === 'admin' && person.role !== 'admin' ? <form onSubmit={event => update(event, person)}>
           <select aria-label={'Role for ' + person.name} name="role" defaultValue={person.role}><option value="staff">Staff</option><option value="manager">Manager</option>
             {(person.role === 'staff' || person.role === 'account_manager') && <option value="account_manager"

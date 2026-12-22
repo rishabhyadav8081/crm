@@ -39,8 +39,8 @@ export function Overview({ data, team, user, go, open, add, unreadAlerts }) {
           <button className="text-button" onClick={() => go('projects')}>Open projects <ArrowRight size={15} /></button></div>
         {!recent.length ? <Empty title="No projects yet" text={manage ? 'Create a project to start assigning work.' : 'New team projects will appear here.'} />
           : <ul className="project-list">{recent.map((project, index) => <li key={project._id}>
-            <button onClick={() => open('projects', project)}><span className="tile orange"><FolderKanban size={17} /></span><span className="project-name"><strong><RowNumber index={index} />{project.title}</strong>
-              <small>{titleOf(data.clients, project.client)} · {formatDate(project.deadline)}</small></span><Badge status={project.status} /></button>
+            <button className="compact-project-row" onClick={() => open('projects', project)}><span className="tile orange"><FolderKanban size={17} /></span><span className="project-name"><strong className="project-row-title"><RowNumber index={index} />{project.title}</strong>
+              <small className="project-row-meta"><span className="project-row-stage">{titleOf(data.clients, project.client)}</span><span className="project-row-separator"> · </span><span className="project-row-date">{formatDate(project.deadline)}</span></small></span><Badge status={project.status} /><ArrowUpRight className="overview-mobile-arrow" size={16} aria-hidden="true" /></button>
           </li>)}</ul>}
       </section>
       <section className="panel"><div className="panel-head"><div><h2>Production pipeline</h2><p>Project count by stage</p></div><ArrowDownRight size={19} /></div>

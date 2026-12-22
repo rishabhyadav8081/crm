@@ -32,10 +32,10 @@ export function ActiveWork({ projects, user, go, reload }) {
     {error && <p className="error" role="alert">{error}</p>}
     <section className="panel active-work-list">
       {work.length ? <ul className="project-list">{work.map(({ Icon, ...item }, index) => <li key={item.type + item._id}>
-        <button onClick={() => go(item.type + '/' + item._id)}>
+        <button className="compact-project-row" onClick={() => go(item.type + '/' + item._id)}>
           <span className="tile orange"><Icon size={17} /></span>
-          <span className="project-name"><strong><RowNumber index={index} />{item.title}</strong><small>{item.kind} · <span className={item.deadline && item.deadline < today() ? 'overdue' : undefined}>Due {formatDate(item.deadline)}</span></small>{item.message && <small className="active-assignment-preview">{item.message}</small>}</span>
-          <Badge status={item.progress || item.status} /><ArrowUpRight size={16} aria-hidden="true" />
+          <span className="project-name"><strong className="project-row-title"><RowNumber index={index} />{item.title}</strong><small className="project-row-meta"><span className="project-row-stage">{item.kind}</span><span className="project-row-separator"> · </span><span className={'project-row-date' + (item.deadline && item.deadline < today() ? ' overdue' : '')}>Due {formatDate(item.deadline)}</span></small>{item.message && <small className="active-assignment-preview">{item.message}</small>}</span>
+          <Badge status={item.progress || item.status} /><ArrowUpRight className="project-row-arrow" size={16} aria-hidden="true" />
         </button>
       </li>)}</ul> : tasks === null && !error ? <div className="empty" role="status">Loading assigned work…</div>
         : !error && <Empty title="No active assignments" text="New tasks and project handoffs will appear here." />}

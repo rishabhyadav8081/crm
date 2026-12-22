@@ -133,15 +133,15 @@ export function Tasks({ team, user, taskId, go }) {
         <select aria-label="Task status" value={status} onChange={event => setStatus(event.target.value)}>
           <option value="">All statuses</option>{statuses.map(value => <option key={value}>{value}</option>)}</select>
         <button className="button secondary" onClick={load}><RefreshCw size={15} />Refresh</button>{selection.controls}</div>{selection.feedback}
-      {visible?.length ? <div className="table-scroll"><table><thead><tr>{selection.active && <th scope="col">Select</th>}<th scope="col" className="row-number-column">No.</th><th>Task</th><th>Assigned employees</th><th>Deadline</th><th>Status</th></tr></thead>
-        <tbody>{visible.map((task, index) => <tr key={task._id}>
-          {selection.active && <td>{selection.checkbox(task)}</td>}
-            <td className="row-number-column"><RowNumber index={index} /></td>
-          <th scope="row"><button className="row-title" onClick={() => go('tasks/' + task._id)}>{task.title}</button>
+      {visible?.length ? <div className="table-scroll mobile-records"><table role="table"><thead role="rowgroup"><tr role="row">{selection.active && <th role="columnheader" scope="col">Select</th>}<th role="columnheader" scope="col" className="row-number-column">No.</th><th role="columnheader">Task</th><th role="columnheader">Assigned employees</th><th role="columnheader">Deadline</th><th role="columnheader">Status</th></tr></thead>
+        <tbody role="rowgroup">{visible.map((task, index) => <tr role="row" key={task._id}>
+          {selection.active && <td role="cell" className="mobile-record-select">{selection.checkbox(task)}</td>}
+            <td role="cell" className="row-number-column"><RowNumber index={index} /></td>
+          <th role="rowheader" scope="row"><button className="row-title" onClick={() => go('tasks/' + task._id)}>{task.title}</button>
             {task.activity.some(entry => entry.kind === 'Flag') && <small className="overdue">Flagged updates</small>}</th>
-          <td><div className="task-people">{task.assignees.map(id => <Person key={id} team={team} id={id} />)}</div></td>
-          <td className={task.status !== 'Complete' && task.deadline < today() ? 'overdue' : ''}>{formatDate(task.deadline)}</td>
-          <td><Badge status={task.status} /></td>
+          <td role="cell" data-label="Assigned employees"><div className="task-people">{task.assignees.map(id => <Person key={id} team={team} id={id} />)}</div></td>
+          <td role="cell" data-label="Deadline" className={task.status !== 'Complete' && task.deadline < today() ? 'overdue' : ''}>{formatDate(task.deadline)}</td>
+          <td role="cell" data-label="Status"><Badge status={task.status} /></td>
         </tr>)}</tbody></table></div>
         : tasks ? <Empty title="No matching tasks" /> : !error && <div className="empty" role="status">Loading tasks…</div>}
     </section>

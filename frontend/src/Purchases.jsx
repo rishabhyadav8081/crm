@@ -57,7 +57,7 @@ export function Purchases({ items, team, user, add, open, reload }) {
             <span className="purchase-identity"><strong><RowNumber index={index} />{record.title}</strong><Person team={team} id={record.owner} fallback={requester(record)} /></span>
             <span className="purchase-cell"><small>Estimated cost</small><strong>{amount(record.amount)}</strong></span>
             <span className="purchase-cell"><small>Needed by</small><span className={record.status === 'Pending' && record.date < today() ? 'overdue' : undefined}>{formatDate(record.date)}</span></span>
-            <span className="purchase-cell"><small>Expected receipt</small>{formatReceipt(record)}</span>
+            <span className="purchase-cell purchase-mobile-receipt"><small>Expected receipt</small>{formatReceipt(record)}</span>
             <span className="purchase-row-status"><Badge status={displayStatus(record.status)} /></span>
             <span className="purchase-arrow"><ArrowUpRight size={17} aria-hidden="true" /></span>
           </button>

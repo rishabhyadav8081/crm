@@ -48,20 +48,20 @@ export function Accounts({ data, add, open, go }) {
           {isExpense ? 'Open expenses' : 'View all bills'} <ArrowUpRight size={15} />
         </button>
       </div>
-      {rows.length ? <div className="table-scroll"><table>
-        <thead><tr><th scope="col" className="row-number-column">No.</th><th>{isExpense ? 'Expense' : 'Invoice'}</th><th>{isBill ? 'Due date' : 'Date'}</th>
-          <th>{isBill ? 'Balance' : 'Amount'}</th><th>{isExpense ? 'Category' : isPayment ? 'Payment method' : 'Status'}</th></tr></thead>
-        <tbody>{rows.map((row, index) => {
+      {rows.length ? <div className="table-scroll mobile-records"><table role="table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" className="row-number-column">No.</th><th role="columnheader">{isExpense ? 'Expense' : 'Invoice'}</th><th role="columnheader">{isBill ? 'Due date' : 'Date'}</th>
+          <th role="columnheader">{isBill ? 'Balance' : 'Amount'}</th><th role="columnheader">{isExpense ? 'Category' : isPayment ? 'Payment method' : 'Status'}</th></tr></thead>
+        <tbody role="rowgroup">{rows.map((row, index) => {
           const bill = isPayment ? row.bill : row
           const record = isExpense ? row : bill
-          return <tr key={isPayment ? bill._id + '/' + row._id : row._id}>
-            <td className="row-number-column"><RowNumber index={index} /></td>
-            <th scope="row">
+          return <tr role="row" key={isPayment ? bill._id + '/' + row._id : row._id}>
+            <td role="cell" className="row-number-column"><RowNumber index={index} /></td>
+            <th role="rowheader" scope="row">
               <button className="row-title" onClick={() => open(isExpense ? 'expenses' : 'bills', record)}>{record.title}</button>
               <small>{isExpense ? row.campaign || 'General' : titleOf(data.vendors, bill.vendor)}</small>
             </th>
-            <td>{formatDate(row.date)}</td><td>{amount(isBill ? billBalance(bill) : row.amount)}</td>
-            <td>{isExpense ? row.category || '—' : isPayment ? row.method || '—' : <Badge status={billStatus(bill, now)} />}</td>
+            <td role="cell" data-label={isBill ? "Due date" : "Date"}>{formatDate(row.date)}</td><td role="cell" data-label={isBill ? "Balance" : "Amount"}>{amount(isBill ? billBalance(bill) : row.amount)}</td>
+            <td role="cell" data-label={isExpense ? "Category" : isPayment ? "Payment method" : "Status"}>{isExpense ? row.category || '—' : isPayment ? row.method || '—' : <Badge status={billStatus(bill, now)} />}</td>
           </tr>
         })}</tbody>
       </table></div> : <Empty title={isBill ? 'No bills to display' : 'No records for this month'} />}

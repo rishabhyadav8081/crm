@@ -88,10 +88,10 @@ export function Alerts({ alerts, alertsError, user, team, refresh, focus }) {
         <button className="alert-row" onClick={() => setSelected(alert._id)}>
           <span className={'tile ' + (alert.status === 'open' ? 'red' : 'green')}><AlarmClock size={17} /></span>
           <span className="alert-row-copy"><strong><RowNumber index={index} />{alert.title}</strong>
-            <small><Person team={team} id={alert.author} fallback={alert.authorName} /> · Assigned to <Person team={team} id={alert.assignee} fallback={alert.assigneeName} /> · {stamp(alert.createdAt)}</small></span>
+            <small><span className="alert-author"><Person team={team} id={alert.author} fallback={alert.authorName} /> · </span><span className="alert-assignee">Assigned to <Person team={team} id={alert.assignee} fallback={alert.assigneeName} /></span><span className="alert-created"> · {stamp(alert.createdAt)}</span></small></span>
           {isUnread(alert, user) && <Badge status="Needs your attention" />}
           <span className="alert-replies"><MessageSquare size={15} />{alert.commentCount}</span>
-          <ArrowUpRight size={17} />
+          <ArrowUpRight className="alert-row-arrow" size={17} />
         </button>
       </li>)}</ul> : <Empty title={filter === 'resolved' ? 'No resolved alerts' : filter === 'mine' ? 'No open alerts assigned to you' : 'No open blockers'} />}
     </section>

@@ -804,3 +804,187 @@ dialog > .form-grid .dialog-actions { padding-top: 12px; border-top: 1px solid #
 .workflow-branches .complete small { color: #40684c; }
 .workflow-branches summary { cursor: pointer; font-size: .72rem; }
 .workflow-branches p { margin: 4px 0 0; white-space: pre-wrap; }
+
+/* Keep narrow layouts inside the viewport; only detailed comparison tables and
+   workflow paths may scroll horizontally, inside their own containers. */
+@media (max-width: 960px) {
+  .main-area, .content, .content > *, .table-scroll { min-width: 0; max-width: 100%; }
+  .content { grid-template-columns: minmax(0, 1fr); }
+  .table-scroll { overscroll-behavior-inline: contain; }
+  .toolbar > *, .panel-head > *, .page-head > * { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 680px) {
+  .shell, .main-area { width: 100%; }
+  .topbar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top-account { flex: none; }
+  .page-head h1 { font-size: 1.85rem; }
+  .content { overflow-wrap: anywhere; }
+  .panel-head { flex-wrap: wrap; padding: 13px 14px; }
+  .toolbar { padding: 12px; gap: 8px; }
+  .toolbar .search, .toolbar > input[type="search"] { flex: 1 0 100%; max-width: none; width: 100%; }
+  .toolbar select { flex: 1 1 130px; width: auto; min-width: 0; }
+  .toolbar label:not(.search), .form-grid label { min-width: 0; max-width: 100%; }
+  .toolbar label :is(input, select), .form-grid :is(input, textarea, select) { min-width: 0; max-width: 100%; }
+  .toolbar .selection-controls { max-width: 100%; }
+  .project-list button, .team-row form { flex-wrap: wrap; }
+  .project-monitor-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
+  .project-monitor-filter { min-width: 0; padding: 11px; }
+  .person { min-width: 0; overflow-wrap: anywhere; }
+  .badge { white-space: normal; max-width: 100%; }
+  .badge i { flex: none; }
+  .monthly-spending-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campaign-budget-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* One readable record per row; desktop uses the unchanged table. */
+  .mobile-records { overflow: visible; }
+  .mobile-records table, .mobile-records tbody { display: block; width: 100%; }
+  .mobile-records thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); clip-path: inset(50%); white-space: nowrap; }
+  .mobile-records tbody tr {
+    position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 14px; padding: 15px 14px; align-items: start;
+  }
+  .mobile-records tbody :is(th, td) { padding: 0; width: auto; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+  .mobile-records tbody th[scope="row"] { grid-column: 1 / -1; font-size: 1rem; line-height: 1.35; }
+  .mobile-records tbody th[scope="row"] small { font-size: .8rem; }
+  .mobile-records .row-title { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+  .mobile-records tbody td[data-label]::before { display: block; content: attr(data-label); font-size: .75rem; font-weight: 600; color: #706260; margin-bottom: 4px; }
+  .mobile-records tbody td[data-label] { font-size: .9rem; line-height: 1.4; }
+  .mobile-records tbody :is(.row-number-column, .mobile-record-extra) { display: none; }
+  .mobile-records tbody .mobile-record-open { position: absolute; top: 10px; right: 8px; }
+  .mobile-records tr:has(.mobile-record-open) th[scope="row"] { padding-right: 42px; min-height: 30px; }
+  .mobile-records tbody .mobile-record-select { position: absolute; top: 14px; left: 14px; }
+  .mobile-records tr:has(.mobile-record-select input) th[scope="row"] { padding-left: 30px; }
+  .mobile-records tbody .mobile-record-select:empty { display: none; }
+  .mobile-records tbody .mobile-record-actions { grid-column: 1 / -1; }
+  .mobile-records .campaign-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mobile-records .record-checkbox { min-height: 0; }
+  .mobile-records .project-monitor-stack { min-width: 0; }
+  .mobile-records .analytics-amount { text-align: left; }
+}
+
+/* Compact touch layouts. Desktop retains its existing rows, headers and actions. */
+.overview-mobile-arrow, .campaign-title-arrow, .campaign-edit-icon { display: none; }
+@media (max-width: 680px) {
+  .content { padding: 18px 14px 34px; gap: 16px; }
+  .topbar { gap: 8px; padding-inline: 12px; position: sticky; top: 0; z-index: 15; }
+  .topbar .icon-button { width: 40px; height: 40px; }
+  .page-head, .purchase-masthead { gap: 10px; }
+  .page-head h1, .purchase-masthead h1 { font-size: clamp(1.5rem, 5.6vw, 1.85rem); line-height: 1.18; }
+  .page-head p, .purchase-masthead p { font-size: .87rem; line-height: 1.4; margin-top: 4px; }
+  .page-head > .button, .purchase-masthead > .button { align-self: flex-start; }
+  .button { min-height: 42px; padding: 8px 12px; font-size: .86rem; }
+  .button svg, .text-button svg { flex: none; }
+  .toolbar, .purchase-toolbar { gap: 8px; padding: 10px 12px; justify-content: flex-start; }
+  .toolbar select, .purchase-toolbar select { min-height: 42px; }
+  .toolbar .search, .purchase-toolbar .search { flex: 1 0 100%; max-width: none; width: 100%; }
+  .toolbar .selection-controls { margin-left: auto; }
+  .project-filters label { flex: 1 1 120px; }
+  .project-filters label select, .project-filters label input { width: 100%; }
+  .panel-head { gap: 8px; }
+  .panel-head p { font-size: .8rem; }
+  .dashboard-hero { gap: 14px; padding: 18px; }
+  .dashboard-hero h1 { font-size: 1.8rem; }
+  .stat-grid { gap: 10px; }
+  .stat { padding: 12px; }
+  .stat strong { font-size: 1.4rem; }
+  .stat span { font-size: .78rem; line-height: 1.35; }
+  .stat .tile { width: 31px; height: 31px; }
+  .main-area .panel, .purchase-register { border-radius: 12px; }
+  .main-area .panel > .toolbar { border-radius: 12px 12px 0 0; }
+
+  /* A consistent record hierarchy: title, important facts, then action if needed. */
+  .mobile-records tbody tr {
+    gap: 9px 12px; padding: 12px 14px;
+  }
+  .mobile-records tbody th[scope="row"] { font-size: 1rem; line-height: 1.3; }
+  .mobile-records tbody th[scope="row"] small { margin-top: 3px; font-size: .79rem; }
+  .mobile-records tbody td[data-label]::before { font-size: .71rem; margin-bottom: 2px; }
+  .mobile-records tbody td[data-label] { font-size: .87rem; }
+  .mobile-records tbody .mobile-record-open { top: 7px; right: 8px; }
+  .mobile-records tr:has(.mobile-record-open) th[scope="row"] { min-height: 26px; }
+  .mobile-records .badge { padding: 4px 8px; font-size: .72rem; }
+  .mobile-records tbody :is(td[data-label="Amount"],td[data-label="Balance"],td[data-label="Estimate"],td[data-label="Outstanding"]) { font-weight: 680; font-variant-numeric: tabular-nums; }
+
+  /* Overview and employee work: no numbering, oversized tiles or description previews. */
+  .project-list button.compact-project-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center; gap: 5px 12px; padding: 13px 15px; text-align: left;
+  }
+  .compact-project-row .project-name, .compact-project-row .project-row-meta { display: contents; }
+  .compact-project-row .project-row-title { grid-column: 1 / -1; grid-row: 1; padding-right: 28px; font-size: 1rem; font-weight: 720; line-height: 1.3; }
+  .compact-project-row .project-row-stage { grid-column: 1 / -1; grid-row: 2; color: #706260; font-size: .84rem; line-height: 1.35; overflow-wrap: anywhere; }
+  .compact-project-row .project-row-date { grid-column: 2; grid-row: 3; text-align: right; font-size: .76rem; color: #706260; }
+  .compact-project-row .project-row-date.overdue { color: #a13128; }
+  .compact-project-row > .badge { grid-column: 1; grid-row: 3; justify-self: start; margin-top: 3px; }
+  .compact-project-row :is(.tile, .record-row-number, .project-row-separator, .active-assignment-preview) { display: none; }
+  .compact-project-row :is(.project-row-arrow,.overview-mobile-arrow) { display: block; grid-column: 2; grid-row: 1; justify-self: end; color: #80665a; }
+  .compact-project-row .project-row-title, .compact-project-row .project-row-date { min-width: 0; overflow-wrap: anywhere; }
+
+  /* Campaign title opens the detail; the two other actions remain readily available. */
+  .campaign-mobile-list tbody tr { grid-template-columns: minmax(0,1fr) minmax(0,1fr); padding-block: 13px; }
+  .campaign-mobile-list tbody th[scope="row"] { padding-right: 92px; min-height: 36px; display: grid; align-content: center; }
+  .campaign-mobile-list .row-title { display: inline-flex; align-items: center; gap: 4px; justify-self: start; }
+  .campaign-title-arrow { display: inline-block; flex: none; color: #987267; }
+  .campaign-mobile-list tbody .mobile-record-actions { position: absolute; top: 9px; right: 12px; padding: 0; }
+  .campaign-mobile-list .campaign-row-actions { gap: 5px; flex-wrap: nowrap; }
+  .campaign-mobile-list .campaign-open-action { display: none; }
+  .campaign-mobile-list .campaign-row-actions .button { width: 39px; min-height: 39px; padding: 0; border-radius: 9px; }
+  .campaign-edit-icon { display: block; }
+  .campaign-mobile-list :is(.campaign-edit-action,.campaign-download-action) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* Alerts, purchases, team lists and selection mode share the same rhythm. */
+  .alert-list .alert-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px 10px; padding: 13px 14px; }
+  .alert-row-copy { display: contents; }
+  .alert-row-copy strong { grid-column: 1; grid-row: 1; font-size: 1rem; }
+  .alert-row-copy small { grid-column: 1 / -1; grid-row: 2; font-size: .8rem; }
+  .alert-row .tile, .alert-row-copy .record-row-number, .alert-author, .alert-created { display: none; }
+  .alert-row .alert-row-arrow { grid-column: 2; grid-row: 1; justify-self: end; color: #80665a; }
+  .alert-row .badge { grid-column: 1; grid-row: 3; justify-self: start; }
+  .alert-replies { grid-column: 2; grid-row: 3; font-size: .8rem; justify-self: end; }
+  .alert-toolbar > .button { flex: 1 1 auto; }
+  .alert-toolbar .selection-controls { flex: 1 0 100%; }
+  .purchase-entry { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 12px; padding: 13px 14px; }
+  .purchase-identity { grid-column: 1/-1; gap: 3px; }
+  .purchase-identity > strong { font-size: 1rem; }
+  .purchase-identity .record-row-number, .purchase-mobile-receipt { display: none; }
+  .purchase-row-status { grid-column: 1; }
+  .purchase-arrow { grid-column: 2; }
+  .purchase-filter { padding: 10px; gap: 7px; min-width: 0; }
+  .purchase-filter-icon { width: 30px; height: 30px; }
+  .purchase-page { gap: 14px; }
+  .team-row { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 9px; padding: 13px; }
+  .team-row .team-avatar { align-items: center; }
+  .team-row .team-avatar .record-row-number { display: none; }
+  .team-row .team-row-info { min-width: 0; font-size: .95rem; }
+  .team-row-info p { font-size: .8rem; line-height: 1.4; }
+  .team-row form { grid-column: 1/-1; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 6px; }
+  .team-row form select { min-width: 0; width: 100%; font-size: .8rem; padding-inline: 6px; }
+  .team-row form + .badge { grid-column: 2; justify-self: start; }
+  .team-row > .badge { justify-self: start; }
+  .team-row > .capitalize { grid-column: 2; font-size: .84rem; }
+
+  /* Forms and detail screens remain fully usable instead of clipping fields. */
+  .form-grid, .detail-grid { gap: 10px; }
+  .form-grid { grid-template-columns: minmax(0,1fr); }
+  .form-grid > *, .detail-grid > *, .campaign-line > *, .profile-fields > * { min-width: 0; }
+  .form-grid :is(input,select,textarea), .profile-fields :is(input,select,textarea) { font-size: 16px; }
+  .dialog-actions { gap: 6px; }
+  .dialog-actions > .button { flex: 1 1 auto; white-space: normal; }
+  .campaign-report-head > .button, .campaign-heading > .button { max-width: 100%; }
+  .campaign-line { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .analytics-total { padding: 11px 12px; }
+  .analytics-chart { padding: 12px; }
+  .analytics-plot { min-width: 0; gap: 4px; }
+  .analytics-plot-label { font-size: .64rem; overflow-wrap: normal; }
+  .analytics-columns { gap: 3px; padding-inline: 1px; }
+  .workflow-path { max-width: 100%; }
+  .toast { max-width: calc(100% - 24px); right: 12px; }
+  .toast.alert-toast { flex-wrap: wrap; }
+}
+@media (max-width: 360px) {
+  .content { padding-inline: 10px; }
+  .team-row form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .team-row form > button { grid-column: 1/-1; }
+  .purchase-filter-icon { display: none; }
+  .compact-project-row .project-row-date { font-size: .72rem; }
+}

@@ -178,6 +178,13 @@ export function RecordsView({ section, vendorId, expenseMonth, setExpenseMonth, 
     bills: ['Invoice', 'Due date', 'Total', 'Balance', 'Status'],
     expenses: ['Entry', 'Type', 'Category / vendor', 'Campaign', 'Date', 'Amount']
   }[section]
+  const mobileColumns = {
+    projects: ['Current owner', 'Deadline', 'Stage'],
+    clients: ['Contact', 'Phone'],
+    vendors: ['Contact', 'Outstanding'],
+    bills: ['Due date', 'Balance', 'Status'],
+    expenses: ['Type', 'Date', 'Amount']
+  }[section]
   const reference = item => section === 'projects' ? titleOf(data.clients, item.client) : section === 'bills' ? titleOf(data.vendors, item.vendor) : ''
   const search = query.trim().toLowerCase()
   const now = today()
@@ -258,13 +265,16 @@ export function RecordsView({ section, vendorId, expenseMonth, setExpenseMonth, 
         </select>}
         {selection.controls}
       </div>{selection.feedback}
-      {filtered.length ? <div className="table-scroll"><table><thead><tr>{selection.active && <th scope="col">Select</th>}<th className="row-number-column" scope="col">No.</th>{columns.map(column => <th scope="col" key={column}>{column}</th>)}<th scope="col"><span className="sr-only">Open record</span></th></tr></thead>
-        <tbody>{filtered.map((item, index) => <tr key={item._id}>
-          {selection.active && <td>{!item.bill && selection.checkbox(item)}</td>}
-          <td className="row-number-column"><RowNumber index={index} /></td>
-          <th scope="row"><button className="row-title" onClick={() => openItem(item)}>{item.title}</button>{reference(item) && <small>{reference(item)}</small>}</th>
-          {cells(item).map((cell, index) => <td key={columns[index + 1]}>{cell}</td>)}
-          <td><button className="icon-button" aria-label={'View ' + item.title} onClick={() => openItem(item)}><ArrowUpRight size={17} /></button></td>
+      {filtered.length ? <div className="table-scroll mobile-records"><table role="table"><thead role="rowgroup"><tr role="row">{selection.active && <th role="columnheader" scope="col">Select</th>}<th role="columnheader" className="row-number-column" scope="col">No.</th>{columns.map(column => <th role="columnheader" scope="col" key={column}>{column}</th>)}<th role="columnheader" scope="col"><span className="sr-only">Open record</span></th></tr></thead>
+        <tbody role="rowgroup">{filtered.map((item, index) => <tr role="row" key={item._id}>
+          {selection.active && <td role="cell" className="mobile-record-select">{!item.bill && selection.checkbox(item)}</td>}
+          <td role="cell" className="row-number-column"><RowNumber index={index} /></td>
+          <th role="rowheader" scope="row"><button className="row-title" onClick={() => openItem(item)}>{item.title}</button>{reference(item) && <small>{reference(item)}</small>}</th>
+          {cells(item).map((cell, index) => {
+            const column = columns[index + 1]
+            return <td role="cell" key={column} data-label={column} className={mobileColumns.includes(column) ? undefined : 'mobile-record-extra'}>{cell}</td>
+          })}
+          <td role="cell" className="mobile-record-open"><button className="icon-button" aria-label={'View ' + item.title} onClick={() => openItem(item)}><ArrowUpRight size={17} /></button></td>
         </tr>)}</tbody></table></div>
         : <Empty title={items.length ? 'No matching records' : 'No ' + label.toLowerCase() + ' yet'} text={items.length ? 'Try another search or filter.' : 'Records will appear here as they’re added.'} />}
     </section>

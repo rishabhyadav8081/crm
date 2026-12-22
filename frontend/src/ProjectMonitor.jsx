@@ -37,24 +37,24 @@ export function ProjectMonitor({ projects, clients, team, go, reload }) {
       <div className="toolbar"><label className="search"><Search size={17} aria-hidden="true" />
         <input type="search" aria-label="Search project monitor" placeholder="Search project, client, or owner" value={query} onChange={event => setQuery(event.target.value)} />
       </label>{selection.controls}</div>{selection.feedback}
-      {visible.length ? <div className="table-scroll"><table>
-        <thead><tr>{selection.active && <th scope="col">Select</th>}<th scope="col" className="row-number-column">No.</th>{['Project', 'Current step', 'Current owner', 'Next up', 'Deadline', 'Last activity'].map(value => <th scope="col" key={value}>{value}</th>)}
-          <th scope="col"><span className="sr-only">Project actions</span></th></tr></thead>
-        <tbody>{visible.map((project, index) => {
+      {visible.length ? <div className="table-scroll mobile-records"><table role="table">
+        <thead role="rowgroup"><tr role="row">{selection.active && <th role="columnheader" scope="col">Select</th>}<th role="columnheader" scope="col" className="row-number-column">No.</th>{['Project', 'Current step', 'Current owner', 'Next up', 'Deadline', 'Last activity'].map(value => <th role="columnheader" scope="col" key={value}>{value}</th>)}
+          <th role="columnheader" scope="col"><span className="sr-only">Project actions</span></th></tr></thead>
+        <tbody role="rowgroup">{visible.map((project, index) => {
           const next = nextStage(project)
           const state = projectStepState(project)
           const last = project.history?.at(-1)
-          return <tr key={project._id}>
-            {selection.active && <td>{selection.checkbox(project)}</td>}
-            <td className="row-number-column"><RowNumber index={index} /></td>
-            <th scope="row"><button type="button" className="row-title" onClick={() => go('projects/' + project._id)}>{project.title}</button>
+          return <tr role="row" key={project._id}>
+            {selection.active && <td role="cell" className="mobile-record-select">{selection.checkbox(project)}</td>}
+            <td role="cell" className="row-number-column"><RowNumber index={index} /></td>
+            <th role="rowheader" scope="row"><button type="button" className="row-title" onClick={() => go('projects/' + project._id)}>{project.title}</button>
               <small>{titleOf(clients, project.client)}</small></th>
-            <td><div className="project-monitor-stack">{state !== 'Completed' && <strong>{project.status}</strong>}<Badge status={state} /></div></td>
-            <td><Person team={team} id={projectOwner(project)} /></td>
-            <td>{next ? <div className="project-monitor-stack"><span>{next.label}</span><Person team={team} id={next.assignee} /></div> : '—'}</td>
-            <td className={state !== 'Completed' && project.deadline && project.deadline < today() ? 'overdue' : undefined}>{formatDate(project.deadline)}</td>
-            <td>{last ? <div className="project-monitor-stack"><span>{last.action || (last.fromStep ? 'Handoff submitted' : last.status)}</span><small>{formatDate(last.at)}</small></div> : '—'}</td>
-            <td><div className="project-monitor-actions">
+            <td role="cell" data-label="Current step"><div className="project-monitor-stack">{state !== 'Completed' && <strong>{project.status}</strong>}<Badge status={state} /></div></td>
+            <td role="cell" data-label="Current owner"><Person team={team} id={projectOwner(project)} /></td>
+            <td role="cell" className="mobile-record-extra">{next ? <div className="project-monitor-stack"><span>{next.label}</span><Person team={team} id={next.assignee} /></div> : '—'}</td>
+            <td role="cell" data-label="Deadline" className={state !== 'Completed' && project.deadline && project.deadline < today() ? 'overdue' : undefined}>{formatDate(project.deadline)}</td>
+            <td role="cell" className="mobile-record-extra">{last ? <div className="project-monitor-stack"><span>{last.action || (last.fromStep ? 'Handoff submitted' : last.status)}</span><small>{formatDate(last.at)}</small></div> : '—'}</td>
+            <td role="cell" className="mobile-record-open"><div className="project-monitor-actions">
               <button type="button" className="icon-button" aria-label={'Open ' + project.title} onClick={() => go('projects/' + project._id)}><ArrowUpRight size={17} /></button>
             </div></td>
           </tr>

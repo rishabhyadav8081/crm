@@ -190,15 +190,15 @@ export function AccountsAnalytics({ data, routeMonth, go, open, refreshKey }) {
           <option value="bills">Client bills</option><option value="campaigns">Campaign plans</option><option value="vendors">New vendors</option>
         </select>
       </div>
-      {rows.length ? <div className="table-scroll"><table>
-        <thead><tr><th className="row-number-column" scope="col">No.</th><th scope="col">Record</th><th scope="col">Type</th>
-          <th scope="col">Date</th><th scope="col" className="analytics-amount">Amount</th></tr></thead>
-        <tbody>{rows.map((entry, index) => <tr key={entry.type + '/' + entry.record._id + '/' + (entry.id || index)}>
-          <td className="row-number-column"><RowNumber index={index} /></td>
-          <th scope="row"><button type="button" className="row-title" onClick={() => openEntry(entry)}>{entry.title}</button>
+      {rows.length ? <div className="table-scroll mobile-records"><table role="table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" className="row-number-column" scope="col">No.</th><th role="columnheader" scope="col">Record</th><th role="columnheader" scope="col">Type</th>
+          <th role="columnheader" scope="col">Date</th><th role="columnheader" scope="col" className="analytics-amount">Amount</th></tr></thead>
+        <tbody role="rowgroup">{rows.map((entry, index) => <tr role="row" key={entry.type + '/' + entry.record._id + '/' + (entry.id || index)}>
+          <td role="cell" className="row-number-column"><RowNumber index={index} /></td>
+          <th role="rowheader" scope="row"><button type="button" className="row-title" onClick={() => openEntry(entry)}>{entry.title}</button>
             {entry.detail && <small>{entry.detail}</small>}</th>
-          <td>{accountTypes[entry.type]}</td><td>{formatDate(entry.date)}</td>
-          <td className="analytics-amount">{entry.amount == null ? '—' : amount(entry.amount)}</td>
+          <td role="cell" data-label="Type">{accountTypes[entry.type]}</td><td role="cell" data-label="Date">{formatDate(entry.date)}</td>
+          <td role="cell" data-label="Amount" className="analytics-amount">{entry.amount == null ? '—' : amount(entry.amount)}</td>
         </tr>)}</tbody>
       </table></div> : <Empty title="No matching activity this month" />}
     </section>
