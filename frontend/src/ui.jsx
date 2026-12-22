@@ -277,6 +277,7 @@ export function Auth({ onLogin }) {
         {joining && <label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={80} /></label>}
         <label>Work email<input name="email" type="email" placeholder="you@company.com" required autoComplete="email" /></label>
         <label>Password<input name="password" type="password" placeholder={joining ? 'Choose a password' : 'Your password'} required autoComplete={joining ? 'new-password' : 'current-password'} /></label>
+        {joining && <label>Employee invitation code<input name="inviteCode" type="password" autoComplete="off" placeholder="Code shared by your administrator" /></label>}
         {joining && <label>Specialty<select name="specialty">{specialties.map(value => <option key={value}>{value}</option>)}</select></label>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button primary" disabled={working}>{working ? 'Please wait…' : joining ? 'Create account' : 'Sign in'}<ArrowUpRight size={17} /></button>

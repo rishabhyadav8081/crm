@@ -1,8 +1,9 @@
 import { once } from 'node:events'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import mongoose from 'mongoose'
 import app from './app.js'
 import { closeAlertStreams } from './alerts.js'
@@ -44,14 +45,19 @@ try {
   await ensureAdmin()
 
   if (!app.locals.apiOnly) {
-    // A running server keeps the frontend built for its own API.
-    const frontendDir = mkdtempSync(join(tmpdir(), 'bih-crm-frontend-'))
-    process.once('exit', () => rmSync(frontendDir, { recursive: true, force: true }))
-    const build = spawnSync('npm', ['run', 'build', '--', '--outDir', frontendDir], { stdio: 'inherit' })
-    if (build.error) throw build.error
-    if (build.status !== 0) throw new Error('Frontend build failed.')
+    // Hostinger builds the frontend before launching the application.
+    const built = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))
+    if (existsSync(join(built, 'index.html'))) {
+      app.locals.frontendDir = built
+    } else {
+      const frontendDir = mkdtempSync(join(tmpdir(), 'bih-crm-frontend-'))
+      process.once('exit', () => rmSync(frontendDir, { recursive: true, force: true }))
+      const build = spawnSync('npm', ['run', 'build', '--', '--outDir', frontendDir], { stdio: 'inherit' })
+      if (build.error) throw build.error
+      if (build.status !== 0) throw new Error('Frontend build failed.')
+      app.locals.frontendDir = frontendDir
+    }
 
-    app.locals.frontendDir = frontendDir
   }
   server = app.listen(port, host)
   await once(server, 'listening')
