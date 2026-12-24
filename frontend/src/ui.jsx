@@ -2,7 +2,7 @@ import { management } from '../../shared/workspace.js'
 import { allocationLineAmount, resourceAllocations } from '../../shared/campaigns.js'
 import { CampaignLinkFields } from './CampaignLinkFields.jsx'
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, X } from 'lucide-react'
+import { ArrowUpRight, Eye, EyeOff, X } from 'lucide-react'
 import { sections, specialties } from '../../shared/workspace.js'
 
 export async function api(path, method = 'GET', body = {}) {
@@ -251,11 +251,14 @@ export function RecordForm({ section, record, defaults, team, data, close, save,
 }
 export function Auth({ onLogin }) {
   const [joining, setJoining] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const passwordId = useId()
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
   async function submit(event) {
     event.preventDefault()
     const form = Object.fromEntries(new FormData(event.currentTarget))
+    setShowPassword(false)
     setWorking(true)
     setError('')
     try {
@@ -276,11 +279,23 @@ export function Auth({ onLogin }) {
         <p>{joining ? 'Create an account to start using the workspace.' : 'Sign in to your Brands in House workspace.'}</p>
         {joining && <label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={80} /></label>}
         <label>Work email<input name="email" type="email" placeholder="you@company.com" required autoComplete="email" /></label>
-        <label>Password<input name="password" type="password" placeholder={joining ? 'Choose a password' : 'Your password'} required autoComplete={joining ? 'new-password' : 'current-password'} /></label>
+        <div className="grid gap-[5px]">
+          <label htmlFor={passwordId}>Password</label>
+          <div className="relative">
+            <input id={passwordId} name="password" type={showPassword ? 'text' : 'password'} className="w-full"
+              style={{ paddingRight: '3rem' }} placeholder={joining ? 'Choose a password' : 'Your password'} required
+              autoComplete={joining ? 'new-password' : 'current-password'} />
+            <button type="button" className="icon-button absolute right-1 top-1/2 -translate-y-1/2 text-[#766862]"
+              aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword(visible => !visible)}>
+              {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
         {joining && <label>Specialty<select name="specialty">{specialties.map(value => <option key={value}>{value}</option>)}</select></label>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button primary" disabled={working}>{working ? 'Please wait…' : joining ? 'Create account' : 'Sign in'}<ArrowUpRight size={17} /></button>
-        <button type="button" className="text-button" onClick={() => { setJoining(!joining); setError('') }}>{joining ? 'Back to sign in' : 'New here? Create an account'}</button>
+        <button type="button" className="text-button" onClick={() => { setJoining(!joining); setShowPassword(false); setError('') }}>{joining ? 'Back to sign in' : 'New here? Create an account'}</button>
       </form>
     </section>
   </main>
