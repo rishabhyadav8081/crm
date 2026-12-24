@@ -93,6 +93,26 @@ export function mountAuth(app) {
     must(user, 404, 'Active account not found.')
     res.json(safeUser(user))
   })
+  app.patch('/api/me/password', authLimit, async (req, res) => {
+    const { currentPassword, newPassword, confirmPassword } = z.object({
+      currentPassword: passwordInput,
+      newPassword: passwordInput.refine(value => value.length >= 8, 'Use at least 8 characters.'),
+      confirmPassword: passwordInput
+    }).parse(req.body)
+    must(newPassword === confirmPassword, 422, 'New passwords do not match.')
+    must(newPassword !== currentPassword, 422, 'Choose a different password.')
+    const user = await User.findOne({ _id: req.user.id, active: true, deletedAt: null }).select('+password')
+    must(user?.password && await bcrypt.compare(currentPassword, user.password), 400, 'Current password is incorrect.')
+    const hash = await bcrypt.hash(newPassword, 12)
+    // Only change this account if its password has not changed since verification.
+    const result = await User.updateOne(
+      { _id: user.id, password: user.password, active: true, deletedAt: null },
+      { $set: { password: hash } }
+    )
+    must(result.modifiedCount === 1, 409, 'Password or account changed. Sign in again and retry.')
+    await Session.deleteMany({ user: user.id, _id: { $ne: req.session.id } })
+    res.json({ ok: true })
+  })
   app.get('/api/team/:id/avatar', async (req, res) => {
     const person = await User.findOne({ _id: id.parse(req.params.id), deletedAt: null, active: true }).select('+avatar')
     must(person?.avatar, 404, 'Photo not found.')
