@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlarmClock, ChartNoAxesCombined, Building2, ClipboardList, FolderKanban, LayoutDashboard, LogOut, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
+import { AlarmClock, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, FolderKanban, LayoutDashboard, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
 import { accountsAccess, management, roleLabel, assignments, sections } from '../../shared/workspace.js'
 import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
 import { ProjectMonitor } from './ProjectMonitor.jsx'
@@ -96,16 +96,6 @@ function Workspace({ user, onLogout, onProfile }) {
     setPage(value)
     setMenu(false)
   }
-  async function signOut() {
-    try {
-      await api('/logout', 'POST')
-      onLogout()
-    } catch (problem) {
-      if (problem.status === 401) onLogout()
-      else setError(problem.message)
-    }
-  }
-
   const add = (section, defaults) => section === 'projects' ? go('projects/new') : setDialog({ section, mode: 'form', defaults })
   const open = (section, record) => section === 'projects' ? go('projects/' + record._id) : setDialog({ section, record, mode: 'detail' })
   async function persist(values, advancing = false, context = dialog) {
@@ -143,13 +133,12 @@ function Workspace({ user, onLogout, onProfile }) {
           className={selected === value ? 'active' : ''} onClick={() => { setMenu(false); if (value === 'alerts') setAlertFocus(null) }}><Icon size={19} />{label(value, user)}
           {value === 'alerts' && unreadAlerts > 0 && <span className="alert-nav-count" aria-label={unreadAlerts + ' unacknowledged alerts'}>{unreadAlerts}</span>}</a>)}
       </div>)}</nav>
-      <div className="side-account"><button className="account-profile" onClick={() => setProfile(true)} aria-label="Edit profile"><Avatar person={user} /><span><strong>{user.name}</strong><small>{roleLabel(user.role)}</small></span></button>
-        <button className="icon-button" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></div>
+      <div className="side-account"><button className="account-profile" onClick={() => { setMenu(false); setProfile(true) }} aria-label="Open profile and account settings"><Avatar person={user} /><span><strong>{user.name}</strong><small>{roleLabel(user.role)}</small></span><ChevronRight className="account-chevron" size={17} aria-hidden="true" /></button></div>
     </aside>
     <div className="main-area">
       <header className="topbar"><button className="icon-button mobile-only" aria-label="Open navigation" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={22} /></button>
         <span>Brands in House <span className="breadcrumb-divider">/</span> <strong>{label(selected, user)}</strong></span>
-        <button className="top-account account-profile" onClick={() => setProfile(true)} aria-label="Edit profile"><Avatar person={user} /><span>{user.name}</span></button></header>
+        <button className="top-account account-profile" onClick={() => { setMenu(false); setProfile(true) }} aria-label="Open profile and account settings"><Avatar person={user} /><span>{user.name}</span></button></header>
       <main className="content">
         {error && <div className="error flex items-center justify-between gap-4" role="alert">{error}<button className="button secondary" onClick={load}>Retry</button></div>}
         <ErrorBoundary key={selected} onRetry={load}>
@@ -195,7 +184,7 @@ function Workspace({ user, onLogout, onProfile }) {
       <button className="button secondary" onClick={() => { setAlertFocus({ id: alertNotice._id }); go('alerts'); dismissAlert() }}>View alert</button>
       <button className="icon-button" aria-label="Dismiss notification" onClick={dismissAlert}><X size={17} /></button>
     </div>}
-    {profile && <Profile user={user} close={() => setProfile(false)} saved={saved => {
+    {profile && <Profile user={user} onLogout={onLogout} close={() => setProfile(false)} saved={saved => {
       onProfile(saved)
       setTeam(people => people.map(person => person._id === saved._id ? { ...person, ...saved } : person))
       setProfile(false)

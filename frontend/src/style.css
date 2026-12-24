@@ -33,7 +33,7 @@ p { color: #706260; }
 .nav-group a:hover { background: #3c2224; }
 .nav-group a.active { background: #512c28; color: #fff5eb; }
 .nav-group a.active svg { color: #ffa17c; }
-.side-account { flex-shrink: 0; border-top: 1px solid #523537; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 15px 2px 2px; }
+.side-account { flex-shrink: 0; border-top: 1px solid #523537; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 10px; padding: 15px 2px 2px; }
 .side-account strong, .side-account small { display: block; overflow-wrap: anywhere; }
 .side-account small { color: #c4a6a3; text-transform: capitalize; }
 .avatar { display: inline-grid; place-items: center; border-radius: 50%; height: 34px; width: 34px; background: #f5e2d8; color: #8e3d28; font-size: .75rem; font-weight: 770; flex: none; }
@@ -988,3 +988,24 @@ dialog > .form-grid .dialog-actions { padding-top: 12px; border-top: 1px solid #
   .purchase-filter-icon { display: none; }
   .compact-project-row .project-row-date { font-size: .72rem; }
 }
+
+/* Account settings */
+.side-account .account-profile { width: 100%; border-radius: 9px; padding: 8px; }
+.side-account .account-profile:hover { background: #3c2224; }
+.side-account .account-profile > span:not(.avatar) { flex: 1; min-width: 0; }
+.account-chevron { margin-left: auto; flex-shrink: 0; color: #c4a6a3; }
+.profile-photo-details p { overflow-wrap: anywhere; }
+.profile-account-actions { display: grid; gap: 0; border: 1px solid #eee5df; border-radius: 12px; margin-top: 20px; overflow: hidden; }
+.profile-action-row { display: flex; align-items: center; text-align: left; gap: 12px; padding: 12px 14px; width: 100%; color: #49312d; }
+.profile-action-row + .profile-action-row { border-top: 1px solid #eee5df; }
+.profile-action-row:hover:not(:disabled) { background: #faf7f4; }
+.profile-action-row > span { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.profile-action-row strong { font-size: .88rem; }
+.profile-action-row small { font-size: .78rem; color: #706260; }
+.profile-logout { color: #a52d27; }
+.profile-security { display: grid; gap: 16px; }
+.profile-password-fields { padding: 0; gap: 14px; }
+.profile-security .text-button { justify-self: start; }
+.profile-success { margin-top: 14px; padding: 10px 12px; border-radius: 8px; color: #236345; background: #eaf7ef; font-size: .88rem; }
+.button.account-danger { background: #a52d27; color: white; }
+.button.account-danger:hover { background: #84231e; }
