@@ -147,15 +147,27 @@ export function mountAuth(app) {
     if (!changes.active) await Session.deleteMany({ user: userId })
     res.json(safeUser(user))
   })
+  app.get('/api/team/deleted', async (req, res) => {
+    must(administrator(req.user), 403, 'Administrator access is required.')
+    const users = await User.find({
+      role: { $in: ['manager', 'staff', 'account_manager'] },
+      active: false, deletedAt: { $type: 'date' }
+    }).select('name email role deletedAt').sort({ deletedAt: -1 })
+    res.json(users)
+  })
   app.delete('/api/team/:id', async (req, res) => {
     must(administrator(req.user), 403, 'Administrator access is required.')
     const userId = id.parse(req.params.id)
-    const user = await User.findOneAndUpdate(
-      { _id: userId, deletedAt: null, role: { $ne: 'admin' } },
-      { $set: { active: false, deletedAt: new Date() }, $unset: { password: 1 } }
-    )
-    must(user, 404, 'Editable team member not found.')
-    await Session.deleteMany({ user: userId })
+    // Physically delete the selected non-admin account and its sessions together.
+    // Project, task, alert and other business records are deliberately retained.
+    await User.db.transaction(async session => {
+      const user = await User.findOneAndDelete(
+        { _id: userId, role: { $in: ['manager', 'staff', 'account_manager'] } },
+        { session }
+      )
+      must(user, 404, 'Editable team member not found.')
+      await Session.deleteMany({ user: userId }, { session })
+    })
     res.json({ ok: true })
   })
 

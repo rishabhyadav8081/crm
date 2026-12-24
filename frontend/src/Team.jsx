@@ -1,6 +1,6 @@
 import { roleLabel } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { api, Badge, Avatar, RowNumber, latestFirst } from './ui.jsx'
 
 export function Team({ team, user, refresh }) {
@@ -20,7 +20,7 @@ export function Team({ team, user, refresh }) {
   }
   const selection = useSelectDelete({ enabled: user.role === 'admin', items: team.filter(person => person.role !== 'admin'),
     path: person => '/team/' + person._id, refresh, describe: person => person.name,
-    warning: 'This removes the selected accounts from the team and signs them out. Their existing project records are kept.' })
+    warning: 'This permanently deletes the selected user accounts from the database and signs them out. Their existing project and task records are kept. This action cannot be undone.' })
   return <>
     <div className="page-head"><div><h1>Team</h1><p>{user.role === 'admin' ? 'Manage roles, suspend access, or delete team accounts.' : 'Your active teammates.'}</p></div></div>
     {error && <p className="error" role="alert">{error}</p>}
@@ -39,5 +39,41 @@ export function Team({ team, user, refresh }) {
         {person.active !== undefined && <Badge status={person.active ? 'Active' : 'Suspended'} />}
       </div>)}
     </section>
+    {user.role === 'admin' && <PreviouslyDeletedAccounts />}
   </>
+}
+
+function PreviouslyDeletedAccounts() {
+  const [items, setItems] = useState([])
+  const [error, setError] = useState('')
+  async function refresh() {
+    const users = await api('/team/deleted')
+    setItems(users)
+    setError('')
+  }
+  useEffect(() => {
+    refresh().catch(problem => setError(problem.message))
+  }, [])
+  const selection = useSelectDelete({
+    enabled: true, items, path: person => '/team/' + person._id, refresh,
+    describe: person => person.name + ' (' + person.email + ')',
+    warning: 'These accounts were previously deleted from the team. This action permanently removes their remaining MongoDB user records and sessions. Existing project and task records are kept.'
+  })
+  if (!items.length && !error) return selection.feedback
+  return <section className="panel team-list">
+    <div className="team-row">
+      <div><h2>Previously deleted accounts</h2>
+        <p>Remove account records left in the database by the old deletion system. Suspended accounts are not included.</p>
+      </div>
+      {selection.controls}
+    </div>
+    {error && <div className="team-row"><p role="alert">{error}</p>
+      <button className="button secondary" type="button" onClick={() => refresh().catch(problem => setError(problem.message))}>Retry</button></div>}
+    {selection.feedback}
+    {items.map(person => <div className="team-row" key={person._id}>
+      <span className="team-avatar">{selection.checkbox(person)}<Avatar person={person} /></span>
+      <div className="team-row-info"><strong>{person.name}</strong><p>{[person.email, roleLabel(person.role)].filter(Boolean).join(' · ')}</p></div>
+      <span className="badge neutral">Previously deleted</span>
+    </div>)}
+  </section>
 }
