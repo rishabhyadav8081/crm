@@ -1,9 +1,9 @@
 import { assignments } from '../../shared/workspace.js'
-import { isSocialManager } from '../../shared/content-calendar.js'
+import { isScriptWriter, isSocialManager } from '../../shared/content-calendar.js'
 
 const live = user => Boolean(user?.id && user.active !== false)
 const manages = user => live(user) && ['admin', 'manager'].includes(user.role)
-const staff = user => live(user) && user.role === 'staff'
+const staff = user => live(user) && user.role === 'staff' && !isScriptWriter(user.specialty)
 const sameProject = (item, project) => Boolean(item?.projectId && project?._id && String(item.projectId) === String(project._id))
 // Content can be planned for a client without a project. A project that is set must still be loaded and match.
 const available = (item, project) => Boolean(item) && (item.projectId ? sameProject(item, project) : true)
@@ -29,3 +29,7 @@ export const canSubmitCalendarItem = (user, item, project) => available(item, pr
 export const canMarkCalendarDestination = (user, item, project) => available(item, project) && item.ready === true && (manages(user) || (social(user) && (!heldBy(item).length || heldBy(item).includes(user.id))))
 export const canClaimCalendarItem = (user, item, project) => available(item, project) && item.ready === true && social(user) && !heldBy(item).length
 export const canReleaseCalendarItem = (user, item, project) => available(item, project) && social(user) && heldBy(item).includes(user.id)
+// Social media managers choose the date and caption. People who planned dated content can still move it.
+export const canScheduleCalendarItem = (user, item, project) => available(item, project) && (manages(user) || canMarkCalendarDestination(user, item, project) || (Boolean(item.date) && canEditCalendarItem(user, item, project)))
+// Creators can take back something they dropped by mistake until it has a date.
+export const canRemoveCalendarItem = (user, item, project) => available(item, project) && ((live(user) && user.role === 'admin') || (!item.date && ownGeneral(user, item) && !heldBy(item).length && !item.destinations.some(value => value.history?.length)))

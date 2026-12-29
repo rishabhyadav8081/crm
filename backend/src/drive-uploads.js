@@ -159,6 +159,24 @@ export async function openDriveFile(fileId, range, signal) {
   return response
 }
 
+// Drive creates thumbnails for images and videos shortly after upload. Returns null until one exists.
+export async function openDriveThumbnail(fileId, size) {
+  const config = settings()
+  if (!config.enabled) return null
+  const headers = { Authorization: 'Bearer ' + await googleToken(config) }
+  const details = await driveRequest('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?fields=thumbnailLink&supportsAllDrives=true', { headers })
+  if (!details.ok) return null
+  const { thumbnailLink } = await details.json()
+  // The access token must only ever be sent to Google.
+  if (!URL.canParse(thumbnailLink || '')) return null
+  const url = new URL(thumbnailLink)
+  if (url.protocol !== 'https:' || !/(^|\.)(googleusercontent|google)\.com$/.test(url.hostname)) return null
+  const image = await driveRequest(url.href.replace(/=s\d+$/, '=s' + size), { headers })
+  const type = image.headers.get('content-type')?.split(';')[0]
+  if (!image.ok || !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(type)) return null
+  return { type, bytes: Buffer.from(await image.arrayBuffer()) }
+}
+
 export const driveChunk = express.raw({ type: 'application/octet-stream', limit: chunkSize })
 
 export function mountDriveUploads(app) {

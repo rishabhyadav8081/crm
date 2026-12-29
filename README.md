@@ -33,11 +33,26 @@ Stop the old CRM before running `npm run connect:atlas`. This one-time command c
 
 ## Content calendar
 
-Open **Content calendar** and select **Add content**. Choose the client and platforms, then drop the files into the upload box. A project is optional. Managers and all staff can add content for any client. Files upload to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access.
+### Hand over finished content
 
-Staff whose job title contains "Social Media" or "SMM" see all content that is ready to post. They take an item, download its files, post it manually and mark each platform as posted. Once someone has taken an item, only they or a manager can record posting. The CRM does not publish to social media. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.
+Editors, designers and shoot staff select **Drop content** in the **Content box** beside the calendar. They choose the client, add a title and drop the files. With several files, the CRM asks how they should be posted:
 
-Content without a project is visible to its creator, managers and, once ready, social media managers. Filter by a client to see its content. Managers can also set that client's monthly video and graphic targets there.
+- **Set of posts:** all files stay in one item that is scheduled, moved and marked as posted together.
+- **Single posts:** each file becomes its own item with its own title and date.
+
+Uploaded content is ready immediately. Files go to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access.
+
+### Schedule and post
+
+Staff whose job title contains "Social Media" or "SMM" see all ready content. They filter the box by client and drag content onto a date, or use its schedule button on a phone. They then add the description and choose platforms. Scheduled content can be dragged to another date or back to the box until part of it is posted.
+
+They take an item, download its files, post it manually and mark each platform as posted. Once someone has taken an item, only they or a manager can schedule it or record posting. The CRM does not publish to social media.
+
+### Access
+
+Managers see everything. Other staff see the content they added and the content of their projects. Script writers and the Account Manager do not have the calendar. Creators can delete their own content while it is in the box; otherwise only an administrator can delete it. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.
+
+Filter the calendar by a client to see its content. Managers can also set that client's monthly video and graphic targets there.
 
 ## Google Drive handoff files
 

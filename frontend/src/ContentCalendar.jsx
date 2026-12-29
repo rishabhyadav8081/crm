@@ -1,37 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Download, ExternalLink, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload } from 'lucide-react'
-import { contentKinds, contentPlatforms, isSocialManager, maxContentFiles, postingSummary } from '../../shared/content-calendar.js'
+import { CalendarClock, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { contentKinds, contentPlatforms, isScriptWriter, isSocialManager, itemClients, postingSummary } from '../../shared/content-calendar.js'
 import { isDriveLink } from '../../shared/drive-links.js'
 import { management } from '../../shared/workspace.js'
 import { ContentCalendarGrid, contentState } from './ContentCalendarGrid.jsx'
-import { uploadProgress } from './upload-progress.js'
+import { BoxEditDialog, ContentBox, DropBox, DropDialog, kindLabels, ScheduleDialog, Thumbnail } from './ContentBox.jsx'
+import { calendarPath as base, fileProblem, uploadContentFile } from './content-upload.js'
 import { api, Badge, Dialog, Empty, formatDate, formatMonth, MonthPicker, Person, today } from './ui.jsx'
 import './content-calendar.css'
 
-const base = '/content-calendar'
-const kindLabels = { video: 'Video', graphic: 'Graphic', other: 'Other' }
 const states = [['planned', 'Preparing'], ['ready', 'Ready to post'], ['partial', 'Partly posted'], ['posted', 'All posted']]
 const badgeFor = item => ({ planned: 'Preparing', ready: 'Ready to post', partial: contentState(item).label, posted: 'All posted' })[contentState(item).key]
 const shiftMonth = (month, by) => {
   const date = new Date(month + '-01T00:00:00Z')
   date.setUTCMonth(date.getUTCMonth() + by)
   return date.toISOString().slice(0, 7)
-}
-
-function DropBox({ choose, label }) {
-  const picker = useRef(null)
-  const [over, setOver] = useState(false)
-  return <div className={'cc-drop' + (over ? ' cc-drop-over' : '')} onDragOver={event => { event.preventDefault(); setOver(true) }}
-    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(false) }}
-    onDrop={event => { event.preventDefault(); setOver(false); choose(event.dataTransfer.files) }}>
-    <input type="file" multiple hidden ref={picker} onChange={event => { choose(event.target.files); event.target.value = '' }} />
-    <Upload size={22} aria-hidden="true" /><strong>{label}</strong>
-    <button type="button" className="button secondary" onClick={() => picker.current.click()}>Choose files</button>
-  </div>
-}
-function fileProblem(files, existing) {
-  if (files.length + existing > maxContentFiles) return 'Attach up to ' + maxContentFiles + ' files per item.'
-  return files.some(file => file.name.length > 255) ? 'Use filenames up to 255 characters.' : ''
 }
 
 function ContentForm({ item, date, client, settings, projects, clients, names, socialManagers, manage, close, save }) {
@@ -75,6 +58,7 @@ function ContentForm({ item, date, client, settings, projects, clients, names, s
     const locked = item?.locked
     const details = {
       title: locked ? item.title : form.get('title'), date: locked ? item.date : form.get('date'), kind: locked ? item.kind : form.get('kind'),
+      description: form.get('description'),
       destinations: Object.entries(picked).flatMap(([clientId, list]) => list.map(platform => ({ clientId, platform })))
     }
     try { await save(item ? details : { ...details, ...(projectId ? { projectId } : {}) }, form.getAll('social'), files, readyAfter) }
@@ -99,6 +83,7 @@ function ContentForm({ item, date, client, settings, projects, clients, names, s
           <option value="">{Object.keys(picked).length ? 'Add another client' : 'Select client'}</option>
           {others.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select>}
       </fieldset>
+      <label className="wide">Description<textarea name="description" rows={3} maxLength={5000} defaultValue={item?.description} placeholder="Caption, hashtags and any notes for the post" /></label>
       {!item && <div className="wide cc-form-files"><strong>Files</strong>
         {settings?.enabled ? <DropBox choose={addFiles} label="Drop videos, graphics or other files here" />
           : settings && <p>Uploads are not connected right now. Save this content, then add a Google Drive link.</p>}
@@ -130,20 +115,12 @@ function FileUploader({ item, settings, queued, onUploaded, reload, setBusy }) {
   const controller = useRef(null)
   const started = useRef(false)
   const finishing = useRef(onUploaded)
-  const path = base + '/' + item.id + '/drive-uploads'
   useEffect(() => {
     // Files chosen in the Add content form start uploading as soon as the content is saved.
     if (queued?.length && !started.current) { started.current = true; void send(queued) }
     return () => controller.current?.abort()
   }, [])
 
-  async function sendChunk(file, session, offset, size, signal) {
-    const response = await fetch('/api' + path + '/' + session, { method: 'PUT', signal,
-      headers: { 'Content-Type': 'application/octet-stream', 'X-Upload-Offset': String(offset) }, body: file.slice(offset, offset + size) })
-    const data = await response.json()
-    if (!response.ok) throw Object.assign(new Error(data.error || 'Upload failed.'), { status: response.status })
-    return data
-  }
   // Files are sent one after another. A failed file keeps its session so Retry can resume it.
   async function send(files, session) {
     const abort = new AbortController()
@@ -154,24 +131,8 @@ function FileUploader({ item, settings, queued, onUploaded, reload, setBusy }) {
     try {
       while (remaining.length) {
         const [file] = remaining
-        setUpload({ files: remaining, session, percent: 0, eta: 'Starting…', active: true })
-        let result
-        if (session) result = await sendChunk(file, session, 0, 0, abort.signal)
-        else {
-          const type = /^[\w.+-]+\/[\w.+-]+$/.test(file.type) && file.type.length <= 100 ? file.type : 'application/octet-stream'
-          result = await api(path, 'POST', { name: file.name, size: file.size, type })
-          session = result.key
-          if (session) result = { offset: 0 }
-        }
-        const initial = result.offset
-        const start = performance.now()
-        while (!result.attached) {
-          if (abort.signal.aborted) return
-          const previous = result.offset
-          setUpload({ files: remaining, session, active: true, ...uploadProgress(file.size, previous, previous - initial, performance.now() - start) })
-          result = await sendChunk(file, session, previous, settings.chunkSize, abort.signal)
-          if (!result.attached && result.offset <= previous) throw new Error('Drive paused the upload. Select Retry to resume.')
-        }
+        await uploadContentFile({ itemId: item.id, file, session, chunkSize: settings.chunkSize, signal: abort.signal,
+          onSession: value => { session = value }, onProgress: value => setUpload({ files: remaining, session, active: true, ...value }) })
         session = undefined
         remaining = remaining.slice(1)
         await reload()
@@ -223,10 +184,11 @@ function FileUploader({ item, settings, queued, onUploaded, reload, setBusy }) {
   </>
 }
 
-function ContentDetail({ item, settings, queued, onUploaded, project, names, team, socialManagers, user, manage, close, edit, reload }) {
+function ContentDetail({ item, settings, queued, onUploaded, project, names, team, socialManagers, user, manage, close, edit, schedule, reload }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [copied, setCopied] = useState(false)
   const path = base + '/' + item.id
   const { posted, total } = postingSummary(item.destinations)
   async function run(action, after = reload) {
@@ -243,10 +205,14 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
   const canChangeFiles = item.canSubmit && !item.ready
   return <Dialog title={item.title} context={project} status={badgeFor(item)} close={close} busy={busy} className="cc-dialog">
     <div className="detail-body cc-detail">
-      <p>{kindLabels[item.kind]} · {formatDate(item.date)} · Planned by {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}</p>
+      <p>{kindLabels[item.kind]} · {item.date ? formatDate(item.date) : 'In the content box'} · {itemClients(item).map(id => names[id] || 'Unknown client').join(', ')} · Added by {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}</p>
 
-      <section><h3>Files</h3>
+      {item.description && <section><h3>Description</h3><p className="cc-caption">{item.description}</p>
+        <button type="button" className="text-button cc-copy" onClick={() => navigator.clipboard.writeText(item.description).then(() => setCopied(true), () => setError('Could not copy. Select the text instead.'))}><Copy size={15} />{copied ? 'Copied' : 'Copy description'}</button></section>}
+
+      <section><h3>{item.isSet ? 'Set of ' + item.attachments.length + ' posts' : 'Files'}{item.isSet && <span>Post these together</span>}</h3>
         {item.attachments.length ? <ul className="cc-files">{item.attachments.map(file => <li key={file.index + file.name}>
+          <Thumbnail item={item} file={file} />
           <span>{file.name}</span>
           {file.link ? <a className="button secondary" href={'/api' + path + '/files/' + file.index} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />Open in Drive</a>
             : <a className="button secondary" href={'/api' + path + '/files/' + file.index} download><Download size={15} />Download</a>}
@@ -262,7 +228,12 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
         {item.ready && posted > 0 && <small>Undo the posted platforms first to change the files.</small>}
       </div>}
 
-      <section><h3>Posting <span>{posted} of {total} posted</span></h3>
+      {item.canSchedule && (item.ready || manage) && <div className="cc-ready-action">
+        <button type="button" className={'button ' + (item.date ? 'secondary' : 'primary')} disabled={busy} onClick={schedule}><CalendarClock size={16} />{item.date ? 'Change date or description' : 'Schedule on a date'}</button>
+        {item.date && !item.locked && <button type="button" className="text-button" disabled={busy} onClick={() => run(() => api(path + '/schedule', 'PUT', { version: item.version, data: { date: null } }))}><Undo2 size={15} />Move back to the box</button>}
+      </div>}
+
+      {!!item.date && <section><h3>Posting <span>{posted} of {total} posted</span></h3>
         <ul className="cc-posting">{item.destinations.map(value => <li key={value.clientId + value.platform}>
           <span><strong>{value.platform}</strong><small>{names[value.clientId] || 'Unknown client'}
             {value.postedAt && ' · ' + (team.find(person => person._id === value.postedBy)?.name || 'Former team member') + ', ' + formatDate(value.postedAt)}</small></span>
@@ -277,7 +248,7 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
           {item.canRelease && <button type="button" className="text-button" disabled={busy} onClick={() => claim(false)}>Give it back</button>}
         </div>}
         {!item.ready && <p>Platforms can be marked as posted once this content is ready.</p>}
-      </section>
+      </section>}
 
       {manage && <form className="cc-assign" key={item.socialManagerIds.join()} onSubmit={event => {
         event.preventDefault()
@@ -289,7 +260,7 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
       </form>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="dialog-actions">
-        {user.role === 'admin' && (confirming ? <><span className="cc-confirm">Delete this content and its posting history?</span>
+        {item.canRemove && (confirming ? <><span className="cc-confirm">{item.date ? 'Delete this content and its posting history?' : 'Delete this content from the box?'}</span>
           <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
           <button type="button" className="button project-delete-confirm" disabled={busy} onClick={() => run(() => api(path, 'DELETE', { version: item.version }), async () => { close(); await reload() })}>Delete</button></>
           : <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirming(true)}><Trash2 size={15} />Delete</button>)}
@@ -342,6 +313,9 @@ export function ContentCalendar({ user, team, data: workspace }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [client, setClient] = useState('')
+  const [boxClient, setBoxClient] = useState('')
+  const [dragging, setDragging] = useState(null)
+  const [notice, setNotice] = useState('')
   const [state, setState] = useState('')
   const [dialog, setDialog] = useState(null)
   const [settings, setSettings] = useState(null)
@@ -368,13 +342,15 @@ export function ContentCalendar({ user, team, data: workspace }) {
   const clients = data?.clientOptions || []
   const names = { ...Object.fromEntries(clients.map(entry => [entry._id, entry.title])), ...shown?.clients }
   const socialManagers = team.filter(person => (person.role ? person.role === 'staff' && person.active : true) && isSocialManager(person.specialty))
-  const canPlan = manage || user.role === 'staff'
+  const box = data?.box || []
+  const canPlan = manage || (user.role === 'staff' && !isScriptWriter(user.specialty))
+  const canArrange = manage || (user.role === 'staff' && isSocialManager(user.specialty))
   const countFor = id => (shown?.items || []).filter(item => item.destinations.some(value => value.clientId === id)).length
   const items = (shown?.items || []).filter(item => !client || item.destinations.some(value => value.clientId === client))
   const visible = items.filter(item => !state || contentState(item).key === state)
   const filterClients = [...new Set([...clients.map(entry => entry._id), ...(shown?.items || []).flatMap(item => item.destinations.map(value => value.clientId))])]
     .sort((a, b) => (names[a] || '').localeCompare(names[b] || ''))
-  const selected = dialog?.id ? shown?.items.find(item => item.id === dialog.id) : null
+  const selected = dialog?.id ? [...(shown?.items || []), ...box].find(item => item.id === dialog.id) : null
 
   async function markReady(id) {
     const item = (await load()).items.find(value => value.id === id)
@@ -398,17 +374,44 @@ export function ContentCalendar({ user, team, data: workspace }) {
     setDialog(next)
   }
 
+  function startDrag(event, item) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', item.title)
+    setDragging(item)
+  }
+  const endDrag = () => setDragging(null)
+  async function place(item, details) {
+    setError('')
+    try { await api(base + '/' + item.id + '/schedule', 'PUT', { version: item.version, data: details }); await load() }
+    catch (problem) { await refresh(); setError(problem.message) }
+  }
+  // Box content needs a caption and platforms first. Scheduled content moves straight to its new date.
+  function dropOnDate(date) {
+    const item = dragging
+    setDragging(null)
+    if (!item || item.date === date) return
+    if (item.date) void place(item, { date })
+    else setDialog({ id: item.id, mode: 'schedule', date })
+  }
+  async function saveSchedule(details) {
+    await api(base + '/' + selected.id + '/schedule', 'PUT', { version: selected.version, data: details })
+    setDialog(null)
+    if (details.date.slice(0, 7) !== month) setMonth(details.date.slice(0, 7))
+    else await load()
+  }
+
   return <>
-    <div className="page-head"><div><h1>Content calendar</h1><p>Add content for a client, hand it to the social media team and track what has been posted.</p></div>
-      {canPlan && <button className="button primary" onClick={() => setDialog({ mode: 'form', date: today().startsWith(month) ? today() : month + '-01' })}><Plus size={17} />Add content</button>}</div>
+    <div className="page-head"><div><h1>Content calendar</h1><p>Drop finished content in the box, schedule it on a date and track what has been posted.</p></div>
+      {canPlan && <button className="button secondary" onClick={() => setDialog({ mode: 'form', date: today().startsWith(month) ? today() : month + '-01' })}><Plus size={17} />Plan by date</button>}</div>
     {error && <div className="error" role="alert">{error} <button className="text-button" onClick={refresh}>Refresh</button></div>}
+    {notice && <p className="team-notice" role="status">{notice}</p>}
     {manage && client && <Targets key={client + month} clientId={client} name={names[client]} month={month} items={shown?.items} />}
-    <section className="panel cc-panel">
+    <div className="cc-layout"><section className="panel cc-panel">
       <div className="toolbar cc-toolbar">
         <div className="cc-month"><button type="button" className="icon-button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft size={19} /></button>
           <MonthPicker label="Calendar month" value={month} onChange={setMonth} />
           <button type="button" className="icon-button" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={19} /></button></div>
-        <label className="cc-filter">Client<select value={client} onChange={event => setClient(event.target.value)}>
+        <label className="cc-filter">Client<select value={client} onChange={event => { setClient(event.target.value); setBoxClient(event.target.value) }}>
           <option value="">All clients</option>{filterClients.map(id => <option key={id} value={id}>{names[id] || 'Unknown client'} ({countFor(id)})</option>)}</select></label>
         <label className="cc-filter">Status<select value={state} onChange={event => setState(event.target.value)}>
           <option value="">All statuses</option>{states.map(([key, label]) => <option key={key} value={key}>{label} ({items.filter(item => contentState(item).key === key).length})</option>)}</select></label>
@@ -416,15 +419,24 @@ export function ContentCalendar({ user, team, data: workspace }) {
       </div>
       {!shown ? !error && <div className="empty" role="status">Loading calendar…</div> : <>
         {!visible.length && <Empty title={shown.items.length ? 'No content matches these filters' : 'Nothing planned for ' + formatMonth(month)}
-          text={shown.items.length ? '' : canPlan ? 'Select Add content to add the first item.' : ''} />}
-        <ContentCalendarGrid month={month} items={visible} clientNames={names} today={today()}
+          text={shown.items.length ? '' : canPlan ? 'Schedule content from the box, or select Plan by date.' : ''} />}
+        <ContentCalendarGrid month={month} items={visible} clientNames={names} today={today()} dragging={dragging} startDrag={startDrag} endDrag={endDrag} onDropDate={dropOnDate}
           onSelect={item => setDialog({ id: item.id })} onAdd={canPlan ? date => setDialog({ mode: 'form', date }) : undefined} />
       </>}
     </section>
-    {dialog?.mode === 'form' && (!dialog.id || selected) && <ContentForm item={selected} date={dialog.date} client={client} settings={settings} projects={projects} clients={clients} names={names}
+    {data && <ContentBox items={box} names={names} client={boxClient} setClient={setBoxClient} canAdd={canPlan} canArrange={canArrange}
+      dragging={dragging} startDrag={startDrag} endDrag={endDrag} returnItem={item => { setDragging(null); void place(item, { date: null }) }}
+      addFiles={files => { setNotice(''); setDialog({ mode: 'drop', files }) }} onSelect={item => setDialog({ id: item.id })} onSchedule={item => setDialog({ id: item.id, mode: 'schedule' })} />}
+    </div>
+    {dialog?.mode === 'drop' && <DropDialog initialFiles={dialog.files} client={boxClient} clients={clients} settings={settings} close={() => setDialog(null)}
+      saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Added to the content box.' : count + ' posts added to the content box.'); await refresh() }} />}
+    {dialog?.mode === 'schedule' && selected && <ScheduleDialog item={selected} date={dialog.date} names={names} save={saveSchedule} close={() => setDialog(null)} />}
+    {dialog?.mode === 'form' && selected && !selected.date && <BoxEditDialog item={selected} clients={clients} close={() => setDialog({ id: selected.id })}
+      save={async details => { await api(base + '/' + selected.id, 'PATCH', { version: selected.version, data: details }); await load(); setDialog({ id: selected.id }) }} />}
+    {dialog?.mode === 'form' && (!dialog.id || selected?.date) && <ContentForm item={selected} date={dialog.date} client={client} settings={settings} projects={projects} clients={clients} names={names}
       socialManagers={socialManagers} manage={manage} save={save} close={() => setDialog(dialog.id ? { id: dialog.id } : null)} />}
     {dialog?.id && !dialog.mode && selected && <ContentDetail key={selected.id} item={selected} settings={settings} queued={dialog.files} onUploaded={dialog.readyAfter ? () => markReady(selected.id) : undefined}
       project={shown.projects[selected.projectId]} names={names} team={team}
-      socialManagers={socialManagers} user={user} manage={manage} reload={load} close={() => setDialog(null)} edit={() => setDialog({ id: selected.id, mode: 'form' })} />}
+      socialManagers={socialManagers} user={user} manage={manage} reload={load} close={() => setDialog(null)} edit={() => setDialog({ id: selected.id, mode: 'form' })} schedule={() => setDialog({ id: selected.id, mode: 'schedule' })} />}
   </>
 }

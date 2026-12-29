@@ -1,39 +1,50 @@
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
+import { itemClients } from '../../shared/content-calendar.js'
 import { isDriveLink } from '../../shared/drive-links.js'
 import { createCalendarDatabase } from './content-calendar-database.js'
 import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 import { mountContentCalendarRoutes } from './content-calendar-routes.js'
 import { User, records } from './db.js'
-import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUploadName, openDriveFile } from './drive-uploads.js'
+import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUploadName, openDriveFile, openDriveThumbnail } from './drive-uploads.js'
 
 const version = z.number().int().nonnegative()
 const claimInput = z.object({ version, claimed: z.boolean() }).strict()
+const scheduleInput = z.object({ version, data: z.unknown() }).strict()
 const position = z.coerce.number().int().min(0).max(49)
 const versioned = z.object({ version }).strict()
 const linkInput = z.object({ name: z.string().trim().min(1).max(200),
   url: z.string().trim().max(1000).refine(isDriveLink, 'Enter a Google Drive file or folder link.') }).strict()
 
 export function mountContentCalendar(app) {
-  const { store, targets, readMonth } = createCalendarDatabase({
+  const { store, targets, readMonth, readBox } = createCalendarDatabase({
     Item: CalendarItem, Target: MonthlyTarget, User, Project: records.projects, Client: records.clients
   })
   // Names are included because an assigned social manager may not have the project in their workspace.
   async function monthWithNames(user, month) {
-    const items = await readMonth(user, month)
+    const [items, box] = await Promise.all([readMonth(user, month), readBox(user)])
+    const all = [...items, ...box]
     const titles = async (model, ids) => Object.fromEntries((await model.find({ _id: { $in: [...new Set(ids)] } })
       .select('title').lean()).map(({ _id, title }) => [String(_id), title]))
     const [clients, projects, clientOptions] = await Promise.all([
-      titles(records.clients, items.flatMap(item => item.destinations.map(value => value.clientId))),
-      titles(records.projects, items.flatMap(item => item.projectId || [])),
+      titles(records.clients, all.flatMap(itemClients)),
+      titles(records.projects, all.flatMap(item => item.projectId || [])),
       ['admin', 'manager', 'staff'].includes(user.role) ? records.clients.find().select('title').sort({ title: 1 }).lean() : []
     ])
-    return { items, clients, projects, clientOptions }
+    return { items, box, clients, projects, clientOptions }
   }
   mountContentCalendarRoutes(app, { store, targets, readMonth: monthWithNames })
 
+  app.post('/api/content-calendar/box', async (req, res) => {
+    res.status(201).json(await store.createInBox(req.user, req.body))
+  })
+
   const path = '/api/content-calendar/:id'
+  app.put(path + '/schedule', async (req, res) => {
+    const { version, data } = scheduleInput.parse(req.body)
+    res.json(await store.schedule(req.user, req.params.id, version, data))
+  })
   const attach = (req, saved) => store.attach(req.user, req.params.id,
     { ...saved, uploadedBy: req.user.id, uploadedAt: new Date() })
 
@@ -41,7 +52,7 @@ export function mountContentCalendar(app) {
     const file = driveFile.parse(req.body)
     const item = await store.checkUpload(req.user, req.params.id)
     const started = await beginDriveUpload({ file, target: 'calendar:' + req.params.id, owner: req.user.id,
-      nameFor: key => driveUploadName({ title: item.title, status: item.date }, file.name, key) })
+      nameFor: key => driveUploadName({ title: item.title, status: item.date || 'Content box' }, file.name, key) })
     if (!started.saved) return res.status(201).json(started)
     await attach(req, started.saved)
     res.status(201).json({ attached: true })
@@ -54,6 +65,9 @@ export function mountContentCalendar(app) {
   app.put(path + '/claim', async (req, res) => {
     const { version, claimed } = claimInput.parse(req.body)
     res.json(await store.claim(req.user, req.params.id, version, claimed))
+  })
+  app.put(path + '/box-ready', async (req, res) => {
+    res.json(await store.finishBoxUpload(req.user, req.params.id))
   })
   // Pasted links open with the viewer's own Drive access. They are never fetched with the team's credentials.
   app.post(path + '/links', async (req, res) => {
@@ -72,6 +86,12 @@ export function mountContentCalendar(app) {
     }
     try { await pipeline(Readable.fromWeb(source.body), res) }
     catch (error) { if (!abort.signal.aborted) console.error('Calendar download interrupted', error.code || error.name) }
+  })
+  app.get(path + '/files/:index/thumbnail', async (req, res) => {
+    const file = await store.file(req.user, req.params.id, position.parse(req.params.index))
+    const image = file.fileId && await openDriveThumbnail(file.fileId, req.query.size === 'large' ? 1000 : 320)
+    if (!image) return res.sendStatus(404)
+    res.set('Cache-Control', 'private, max-age=3600').type(image.type).send(image.bytes)
   })
   app.delete(path + '/files/:index', async (req, res) => {
     const { version } = versioned.parse(req.body)

@@ -1,5 +1,10 @@
 // Job titles are set by an administrator and can be free text, such as "Social Media Lead".
 export const isSocialManager = specialty => /\bsocial\s*media\b|\bsmm\b/i.test(specialty || '')
+// Script writers hand over scripts through projects, so they have no part in the content calendar.
+export const isScriptWriter = specialty => /\bscript/i.test(specialty || '')
+// Content waiting in the box has a client but no platforms yet.
+export const itemClients = item => item.destinations?.length
+  ? [...new Set(item.destinations.map(value => String(value.clientId)))] : item.clientId ? [String(item.clientId)] : []
 export const contentKinds = ['video', 'graphic', 'other']
 export const contentPlatforms = ['Instagram', 'Facebook', 'YouTube', 'LinkedIn', 'X', 'Threads', 'Pinterest', 'WhatsApp']
 export const maxContentFiles = 50
