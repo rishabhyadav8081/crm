@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f7fb; color: #172336; font: 15px system-ui, sans-serif; }
+.preview { max-width: 1200px; margin: 0 auto; padding: 32px; }
+header { margin-bottom: 24px; }
+header h1 { margin: 4px 0; font-size: 30px; }
+header p { max-width: 760px; line-height: 1.5; }
+.eyebrow { color: #2864c5; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+.month { display: block; margin-bottom: 18px; font-weight: 600; }
+input, button { font: inherit; }
+input { margin-left: 10px; padding: 8px; border: 1px solid #bcc9da; border-radius: 6px; }
+.fc { background: white; padding: 14px; border: 1px solid #dbe3ee; border-radius: 12px; }
+.fc-event { cursor: pointer; white-space: normal; padding: 5px; line-height: 1.35; }
+.fc-daygrid-event-harness { margin-bottom: 4px; }
+.detail { margin-top: 20px; background: white; padding: 20px; border: 1px solid #dbe3ee; border-radius: 12px; }
+.detail h2 { margin-top: 0; }
+.detail button { display: block; margin: 8px 0; padding: 10px 14px; background: #edf4ff; border: 1px solid #a9c4ed; border-radius: 7px; cursor: pointer; }
+button:focus-visible, input:focus-visible, .fc-event:focus-visible { outline: 3px solid #2864c5; outline-offset: 2px; }
+@media (max-width: 700px) { .preview { padding: 16px; } .fc { overflow-x: auto; } .fc-scrollgrid { min-width: 700px; } }
+.composer { background: white; border: 1px solid #dbe3ee; border-radius: 12px; padding: 18px; margin-bottom: 20px; }
+.composer summary { cursor: pointer; color: #2864c5; font-weight: 700; }
+.composer form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; }
+.composer form > label { display: grid; gap: 6px; font-weight: 600; }
+.composer input:not([type=checkbox]), .composer select { font: inherit; margin: 0; padding: 8px; border: 1px solid #bcccda; border-radius: 6px; max-width: 100%; }
+.composer fieldset { border: 1px solid #dbe3ee; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 10px; }
+.composer fieldset label { white-space: nowrap; }
+.composer fieldset input { margin: 0 4px 0 0; }
+.composer button { padding: 10px; border: 0; border-radius: 7px; background: #2864c5; color: white; cursor: pointer; }
+.composer [role=alert] { color: #a62e2e; }
+.composer form > label, .composer input[type=file] { min-width: 0; width: 100%; }
+.detail button:disabled { opacity: .5; cursor: not-allowed; }

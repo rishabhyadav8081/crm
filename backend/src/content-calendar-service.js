@@ -1,0 +1,20 @@
+import { z } from 'zod'
+import { hasDuplicateDestinations, destinationKey, updatePostingStatus } from '../../shared/content-calendar.js'
+import { must } from './access.js'
+import { canCreateCalendarItem, canEditCalendarItem, canMarkCalendarDestination } from './content-calendar-policy.js'
+
+const id = z.string().regex(/^[a-f\d]{24}$/)
+const destination = z.object({ clientId: id, platform: z.string().trim().min(1).max(80) }).strict()
+const fields = z.object({ title: z.string().trim().min(1).max(160), date: z.iso.date(), kind: z.enum(['video', 'graphic', 'other']), destinations: z.array(destination).min(1).max(100) }).strict()
+const createInput = fields.extend({ projectId: id }).strict()
+const postingInput = z.object({ clientId: id, platform: z.string().trim().min(1).max(80), status: z.enum(['pending', 'posted']) }).strict()
+const management = user => Boolean(user?.id && user.active !== false && ['admin', 'manager'].includes(user.role))
+
+// Projects, clients, users and the current item must be loaded on the server.
+function checkedDestinations(values, allowedClientIds) { must(allowedClientIds instanceof Set && values.every(value => allowedClientIds.has(value.clientId)), 403, 'Client is not available.'); must(!hasDuplicateDestinations(values), 422, 'Duplicate client and platform.'); return values }
+export function assertCalendarVersion(item, version) { must(Number.isInteger(version) && version >= 0 && item.__v === version, 409, 'Calendar item changed. Reload and retry.') }
+export function createCalendarItem(body, user, project, allowedClientIds) { const data = createInput.parse(body); must(canCreateCalendarItem(user, project) && String(project._id) === data.projectId, 403, 'Project is not available.'); checkedDestinations(data.destinations, allowedClientIds); return { ...data, createdBy: user.id, socialManagerIds: [], attachments: [], ready: false, destinations: data.destinations.map(value => ({ ...value, status: 'pending', history: [] })) } }
+export function editCalendarItem(body, user, item, project, allowedClientIds) { must(canEditCalendarItem(user, item, project), 403, 'Cannot edit this item.'); const data = fields.parse(body); must(!item.destinations.some(value => value.status === 'posted' || value.history?.length) || (data.title === item.title && data.date === item.date && data.kind === item.kind), 409, 'Content with posting history cannot be changed.'); checkedDestinations(data.destinations, allowedClientIds); const keys = new Set(data.destinations.map(destinationKey)); must(item.destinations.every(value => keys.has(destinationKey(value)) || (value.status === 'pending' && !value.history?.length)), 409, 'A destination with posting history cannot be removed.'); return { ...data, destinations: data.destinations.map(value => item.destinations.find(old => destinationKey(old) === destinationKey(value)) || { ...value, status: 'pending', history: [] }) } }
+export function assignCalendarSocialManagers(ids, user, item, project, candidates) { const parsed = z.array(id).max(100).parse(ids); must(management(user) && item.projectId === String(project?._id), 403, 'Management access required.'); must(new Set(parsed).size === parsed.length && parsed.every(value => candidates.some(person => String(person._id) === value && person.active && !person.deletedAt && person.role === 'staff' && person.specialty === 'Social Media Manager')), 422, 'Select active social media managers.'); return parsed }
+export function setCalendarReady(ready, user, item, project) { must(canEditCalendarItem(user, item, project), 403, 'Cannot edit this item.'); must(typeof ready === 'boolean', 422, 'Invalid readiness.'); must(!ready || item.attachments?.length > 0, 422, 'Attach a file first.'); must(ready || item.destinations.every(value => value.status !== 'posted'), 409, 'Correct posted destinations first.'); return ready }
+export function markCalendarDestination(body, user, item, project, now) { must(canMarkCalendarDestination(user, item, project), 403, 'Cannot mark this item.'); const data = postingInput.parse(body); return updatePostingStatus(item.destinations, data, data.status, user.id, now, item.ready) }

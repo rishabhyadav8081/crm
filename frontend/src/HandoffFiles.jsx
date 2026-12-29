@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Paperclip, Upload } from 'lucide-react'
 import { isDriveLink } from '../../shared/drive-links.js'
 import { api } from './ui.jsx'
+import { uploadProgress } from './upload-progress.js'
 
 const maxAttachments = 25
 
@@ -29,6 +30,7 @@ export function HandoffFiles({ project, attachments, setAttachments, setPending,
   const [settings, setSettings] = useState(null)
   const [queue, setQueue] = useState([])
   const [uploading, setUploading] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [link, setLink] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState('')
@@ -44,6 +46,7 @@ export function HandoffFiles({ project, attachments, setAttachments, setPending,
   const updateRow = (id, changes) => setQueue(rows => rows.map(row => row.id === id ? { ...row, ...changes } : row))
   function removeRow(id) {
     setQueue(rows => rows.filter(row => row.id !== id))
+    if (queue.length === 1) setPaused(false)
   }
   useEffect(() => { setPending(queue.length > 0 || uploading || Boolean(link.trim())) }, [queue.length, uploading, link, setPending])
 
@@ -54,12 +57,12 @@ export function HandoffFiles({ project, attachments, setAttachments, setPending,
       setError('Attach up to 25 files or links per handoff.')
       return
     }
-    if (files.some(file => !file.size || file.size > settings.uploadLimit || file.name.length > 255)) {
-      setError('Choose non-empty files up to 20 GB each with names up to 255 characters.')
+    if (files.some(file => !file.name.trim() || file.name.length > 255)) {
+      setError('Use filenames up to 255 characters.')
       return
     }
     setError('')
-    setQueue(rows => [...rows, ...files.map(file => ({ id: crypto.randomUUID(), file, percent: 0 }))])
+    setQueue(rows => [...rows, ...files.map(file => ({ id: crypto.randomUUID(), file, percent: 0, eta: 'Waiting…' }))])
   }
 
   function addLink() {
@@ -74,6 +77,10 @@ export function HandoffFiles({ project, attachments, setAttachments, setPending,
     setError('')
   }
 
+  useEffect(() => {
+    if (queue.length && !paused && !disabled && !uploading && settings?.enabled) void upload()
+  }, [queue.length, paused, disabled, uploading, settings?.enabled])
+
   async function upload() {
     if (controller.current || !settings?.enabled) return
     const abort = new AbortController()
@@ -86,29 +93,41 @@ export function HandoffFiles({ project, attachments, setAttachments, setPending,
         const row = { ...queued }
         const { file, id } = row
         if (abort.signal.aborted) break
+        updateRow(id, { eta: 'Estimating…' })
         let result
         if (!row.session) {
-          const { key } = await api(path, 'POST', { name: file.name, size: file.size,
-            type: file.type || 'application/octet-stream', version: project.updatedAt })
-          row.session = key
-          updateRow(id, { session: key })
-          result = { offset: 0 }
+          const type = /^[\w.+-]+\/[\w.+-]+$/.test(file.type) && file.type.length <= 100
+            ? file.type : 'application/octet-stream'
+          const started = await api(path, 'POST', { name: file.name, size: file.size, type, version: project.updatedAt })
+          if (abort.signal.aborted) break
+          if (started.attachment) result = started
+          else {
+            row.session = started.key
+            updateRow(id, { session: started.key })
+            result = { offset: 0 }
+          }
         } else {
           result = await sendChunk(path, file, row, 0, 0, abort.signal)
         }
+        const initial = result.offset
+        const start = performance.now()
         while (!result.attachment) {
           const previous = result.offset
           if (!Number.isSafeInteger(previous) || previous < 0 || previous >= file.size) throw new Error('Drive returned an invalid upload offset.')
           result = await sendChunk(path, file, row, previous, settings.chunkSize, abort.signal)
-          if (!result.attachment && result.offset <= previous) throw new Error('Drive paused the upload. Click Upload to Drive to resume.')
-          updateRow(id, { percent: result.attachment ? 100 : Math.floor(result.offset * 100 / file.size) })
+          if (!result.attachment && result.offset <= previous) throw new Error('Drive paused the upload. Click Retry upload to resume.')
+          if (!result.attachment) updateRow(id, uploadProgress(file.size, result.offset,
+            result.offset - initial, performance.now() - start))
         }
         if (abort.signal.aborted) break
         setAttachments(files => files.some(file => file.url === result.attachment.url) ? files : [...files, result.attachment])
         removeRow(id)
       }
     } catch (problem) {
-      if (!abort.signal.aborted) setError(problem.message || 'Upload interrupted. Click Upload to Drive to retry.')
+      if (!abort.signal.aborted) {
+        setPaused(true)
+        setError(problem.message || 'Upload interrupted. Click Retry upload to retry.')
+      }
     } finally {
       controller.current = null
       if (!abort.signal.aborted) setUploading(false)
@@ -131,15 +150,15 @@ export function HandoffFiles({ project, attachments, setAttachments, setPending,
           event.target.value = ''
         }} />
         <button type="button" className="button secondary" disabled={locked} onClick={() => picker.current.click()}><Upload size={15} />Choose files</button>
-        <span>or drop footage and other files here</span>
+        <span>or drop files here to upload automatically</span>
       </div>
       {!!queue.length && <ul className="handoff-file-list">{queue.map(row => <li key={row.id}>
         <span>{row.file.name}</span>
         <progress value={row.percent} max="100" aria-label={'Upload progress for ' + row.file.name} />
-        <span>{row.percent}%</span>
+        <span>{row.percent}% · {paused ? 'Paused' : row.eta}</span>
         <button type="button" className="text-button" disabled={locked} onClick={() => removeRow(row.id)}>Remove</button>
       </li>)}</ul>}
-      {!!queue.length && <button type="button" className="button secondary" disabled={locked} onClick={upload}>{uploading ? 'Uploading…' : 'Upload to Drive'}</button>}
+      {!!queue.length && paused && <button type="button" className="button secondary" disabled={locked} onClick={() => setPaused(false)}>Retry upload</button>}
     </>}
     <details open={settings?.enabled === false ? true : undefined}>
       <summary>Attach an existing Drive link</summary>
