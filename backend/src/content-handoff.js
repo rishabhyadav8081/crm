@@ -17,7 +17,7 @@ function kindOf(files, specialty) {
 export function handoffContent({ project, user, body, attachments = [], part }) {
   const { labels, step } = stagePlan(project)
   const choice = boxChoice.parse(body).contentBox || { send: true, isSet: false }
-  if (user.role !== 'staff' || !isContentMaker(user) || !choice.send || !attachments.length || isShootStage(labels[step])) return []
+  if (!['staff', 'manager'].includes(user.role) || !isContentMaker(user) || !choice.send || !attachments.length || isShootStage(labels[step])) return []
   const waiting = awaitsApproval(project)
   const groups = choice.isSet && attachments.length > 1 ? [attachments] : attachments.map(file => [file])
   const base = project.title + (part ? ' - ' + part : '')

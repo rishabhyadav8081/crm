@@ -23,7 +23,7 @@ function encode(file) {
 export function HandoffForm({ project, label, actions, onSubmit, busy, contributor, user }) {
   const [sendToBox, setSendToBox] = useState(true)
   const [mode, setMode] = useState('')
-  const offersBox = user.role === 'staff' && isContentMaker(user) && !isShootStage(project.status)
+  const offersBox = ['staff', 'manager'].includes(user.role) && isContentMaker(user) && !isShootStage(project.status)
   const [attachments, setAttachments] = useState([])
   const [pendingFiles, setPendingFiles] = useState(false)
   const [note, setNote] = useState('')

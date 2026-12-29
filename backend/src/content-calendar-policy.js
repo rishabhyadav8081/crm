@@ -7,7 +7,7 @@ const staff = user => live(user) && user.role === 'staff' && !isScriptWriter(use
 const sameProject = (item, project) => Boolean(item?.projectId && project?._id && String(item.projectId) === String(project._id))
 // Content can be planned for a client without a project. A project that is set must still be loaded and match.
 const available = (item, project) => Boolean(item) && (item.projectId ? sameProject(item, project) : true)
-const social = user => staff(user) && isSocialManager(user)
+const social = user => (staff(user) || manages(user)) && user.role !== 'admin' && isSocialManager(user)
 const ownGeneral = (user, item) => !item.projectId && staff(user) && item.createdBy === user.id
 // Content shared with another client is left out, because its title and files may name them.
 const ownClient = (user, item) => live(user) && user.role === 'client' && Boolean(user.client) && item.ready === true && Boolean(item.date) && itemClients(item).length === 1 && itemClients(item)[0] === user.client

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Eye, EyeOff, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
-import { accessDetails, adminDecidesSpecialty, duties, grantableAccess, roleLabel, specialtyLabel } from '../../shared/workspace.js'
+import { accessDetails, accessLabel, accessOf, adminDecidesSpecialty, duties, grantableAccess, roleLabel, specialtyLabel } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import { api, Avatar, Badge, Dialog, Empty } from './ui.jsx'
 import './people.css'
@@ -10,17 +10,21 @@ const roleName = person => person.role === 'admin' ? 'Admin' : specialtyLabel(pe
 function UserForm({ person, roles, clients, user, close, saved }) {
   const allowed = grantableAccess(user)
   const options = roles.filter(role => allowed.includes(role.access))
-  const known = roles.some(role => role._id === person?.jobRole)
-  const [jobRole, setJobRole] = useState(known ? person.jobRole : '')
+  const [picked, setPicked] = useState(() => (person?.jobRoles || []).filter(id => roles.some(role => role._id === id)))
   const [visible, setVisible] = useState(false)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
-  const chosen = roles.find(role => role._id === jobRole)
-  const access = chosen?.access || person?.role
+  const chosen = picked.map(id => roles.find(role => role._id === id))
+  const isClient = chosen.length ? chosen.some(role => role.access === 'client') : person?.role === 'client'
+  const summary = [...new Set(chosen.length ? chosen.flatMap(role => role.access === 'staff' ? [accessDetails.staff, duties[role.duty][1]] : [accessDetails[role.access]]) : [])]
+  // A client account has no other role, so choosing one clears the rest.
+  const toggle = role => setPicked(current => current.includes(role._id) ? current.filter(id => id !== role._id)
+    : role.access === 'client' ? [role._id] : [...current.filter(id => roles.find(value => value._id === id).access !== 'client'), role._id])
   async function submit(event) {
     event.preventDefault()
     const form = Object.fromEntries(new FormData(event.currentTarget))
-    const values = { name: form.name, active: form.active === 'true', client: access === 'client' ? form.client : '', ...(jobRole ? { jobRole } : {}) }
+    if (!picked.length && (!person || person.jobRoles?.length)) return setError('Select at least one role.')
+    const values = { name: form.name, active: form.active === 'true', client: isClient ? form.client : '', ...(picked.length ? { jobRoles: picked } : {}) }
     setWorking(true)
     setError('')
     try {
@@ -37,11 +41,11 @@ function UserForm({ person, roles, clients, user, close, saved }) {
           <button type="button" className="icon-button" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(value => !value)}>{visible ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>
           <small>At least 8 characters. They can change it from their profile.</small></label>
       </>}
-      <label className="wide">Role<select required={!person} value={jobRole} onChange={event => setJobRole(event.target.value)}>
-        {!known && <option value="">{person ? 'Keep current: ' + roleName(person) + ' (' + roleLabel(person.role) + ' access)' : 'Select role'}</option>}
-        {options.map(role => <option key={role._id} value={role._id}>{role.name}</option>)}</select>
-        {access && <small>{accessDetails[access]}{chosen?.access === 'staff' && ' ' + duties[chosen.duty][1]}</small>}</label>
-      {access === 'client' && <label className="wide">Client<select name="client" required defaultValue={person?.client || ''}><option value="">Select client</option>
+      <fieldset className="wide people-choices"><legend>Roles</legend>{options.map(role => <label key={role._id}>
+        <input type="checkbox" checked={picked.includes(role._id)} onChange={() => { toggle(role); setError('') }} />{role.name}</label>)}</fieldset>
+      {person && !picked.length && <p className="wide">Current: {roleName(person)}, {accessLabel(person)} access. Choose roles to replace this.</p>}
+      {!!summary.length && <ul className="wide people-access">{summary.map(text => <li key={text}>{text}</li>)}</ul>}
+      {isClient && <label className="wide">Client<select name="client" required defaultValue={person?.client || ''}><option value="">Select client</option>
         {clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>}
       <label className="wide">Account status<select name="active" defaultValue={String(person?.active ?? true)}><option value="true">Active</option><option value="false">Suspended</option></select></label>
       {error && <p className="error wide" role="alert">{error}</p>}
@@ -103,18 +107,18 @@ export function People({ user, tab, go, refreshTeam }) {
   const users = data?.users || []
   const roles = data?.roles || []
   const clients = data?.clients || []
-  const countFor = role => users.filter(person => person.jobRole === role._id).length
+  const countFor = role => users.filter(person => person.jobRoles?.includes(role._id)).length
   const search = query.trim().toLowerCase()
-  const visible = users.filter(person => (!filter || (filter === 'none' ? person.role !== 'admin' && !person.jobRole : person.jobRole === filter)) &&
+  const visible = users.filter(person => (!filter || (filter === 'none' ? person.role !== 'admin' && !person.jobRoles?.length : person.jobRoles?.includes(filter))) &&
     [person.name, person.email, roleName(person)].some(value => value?.toLowerCase().includes(search)))
-  const unassigned = users.filter(person => person.role !== 'admin' && !person.jobRole).length
-  const canEdit = person => person._id !== user._id && person.role !== 'admin' && allowed.includes(person.role)
+  const unassigned = users.filter(person => person.role !== 'admin' && !person.jobRoles?.length).length
+  const canEdit = person => person._id !== user._id && person.role !== 'admin' && accessOf(person).every(access => allowed.includes(access))
   const selection = useSelectDelete({ enabled: user.role === 'admin' && view === 'users', items: visible.filter(canEdit),
     path: person => '/team/' + person._id, refresh: () => Promise.all([load(), refreshTeam()]), describe: person => person.name,
     warning: 'This permanently deletes the selected accounts and signs them out. Their project and task records are kept. This cannot be undone.' })
   const removal = dialog?.remove
   return <>
-    <div className="page-head"><div><h1>Users & roles</h1><p>Create roles, add people and choose what each person can open.</p></div>
+    <div className="page-head"><div><h1>Users & roles</h1><p>Create roles, add people and give each person one or more roles.</p></div>
       <button type="button" className="button primary" disabled={!data} onClick={() => { setNotice(''); setDialog(view === 'roles' ? { role: null } : { person: null }) }}>
         {view === 'roles' ? <><Plus size={17} />Create role</> : <><UserPlus size={17} />Add user</>}</button></div>
     <div className="people-tabs" role="group" aria-label="Section">
@@ -131,7 +135,7 @@ export function People({ user, tab, go, refreshTeam }) {
         <span className="people-avatar">{canEdit(person) && selection.checkbox(person)}<Avatar person={person} /></span>
         <div className="people-info"><strong>{person.name}{person._id === user._id && ' (you)'}</strong><span>{person.email}</span></div>
         <div className="people-role"><strong className={person.role !== 'admin' && roleName(person) === adminDecidesSpecialty ? 'people-pending' : ''}>{roleName(person) === adminDecidesSpecialty ? 'No role yet' : roleName(person)}</strong>
-          <span>{person.role === 'client' ? clients.find(client => client._id === person.client)?.title || 'No client chosen' : roleLabel(person.role) + ' access'}</span></div>
+          <span>{person.role === 'client' ? clients.find(client => client._id === person.client)?.title || 'No client chosen' : accessLabel(person) + ' access'}</span></div>
         <div className="people-status"><Badge status={person.active ? 'Active' : 'Suspended'} /></div>
         <div className="people-actions">{canEdit(person) && <button type="button" className="button secondary" aria-label={'Edit ' + person.name} onClick={() => { setNotice(''); setDialog({ person }) }}><Pencil size={14} />Edit</button>}</div>
       </li>)}</ul> : <Empty title="No matching users" />}

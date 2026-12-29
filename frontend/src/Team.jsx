@@ -1,4 +1,4 @@
-import { adminDecidesSpecialty, managesPeople, roleLabel, specialtyLabel } from '../../shared/workspace.js'
+import { adminDecidesSpecialty, managesPeople, accessLabel, specialtyLabel } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
@@ -17,7 +17,7 @@ export function Team({ team, user, go }) {
           {person.phone && <p>{person.phone}</p>}{person.bio && <p>{person.bio}</p>}
         </div>
         <div className="team-member-controls">
-          {person.role && <span className="team-role-label">{roleLabel(person.role)}</span>}
+          {person.role && <span className="team-role-label">{accessLabel(person)}</span>}
           {person.active !== undefined && <Badge status={person.active ? 'Active' : 'Suspended'} />}
         </div>
       </div>)}
@@ -55,7 +55,7 @@ function PreviouslyDeletedAccounts() {
     {selection.feedback}
     {items.map(person => <div className="team-row" key={person._id}>
       <span className="team-avatar">{selection.checkbox(person)}<Avatar person={person} /></span>
-      <div className="team-row-info"><strong>{person.name}</strong><p>{[person.email, roleLabel(person.role)].filter(Boolean).join(' · ')}</p></div>
+      <div className="team-row-info"><strong>{person.name}</strong><p>{[person.email, accessLabel(person)].filter(Boolean).join(' · ')}</p></div>
       <span className="badge neutral">Previously deleted</span>
     </div>)}
   </section>

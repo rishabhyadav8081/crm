@@ -21,10 +21,10 @@ export const credentials = z.object({
   email: z.email().max(254).transform(email => email.toLowerCase()),
   password: passwordInput
 })
-const publicPerson = ({ _id, name, specialty, duty, avatarVersion }) => ({ _id, name, specialty: specialtyLabel(specialty), duty, avatarVersion })
+const publicPerson = ({ _id, name, specialty, duties, avatarVersion }) => ({ _id, name, specialty: specialtyLabel(specialty), duties, avatarVersion })
 export const safeUser = user => ({
   ...publicPerson(user), email: user.email, role: user.role, active: user.active,
-  phone: user.phone, bio: user.bio, jobRole: user.jobRole, client: user.client
+  phone: user.phone, bio: user.bio, jobRoles: user.jobRoles, access: user.access, client: user.client
 })
 const id = z.string().regex(/^[a-f\d]{24}$/)
 

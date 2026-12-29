@@ -345,7 +345,7 @@ export function ContentCalendar({ user, team, data: workspace }) {
     (manage || workspace.assignedProjectIds.includes(project._id))), [workspace, manage])
   const clients = data?.clientOptions || []
   const names = { ...Object.fromEntries(clients.map(entry => [entry._id, entry.title])), ...shown?.clients }
-  const socialManagers = team.filter(person => (person.role ? person.role === 'staff' && person.active : true) && isSocialManager(person))
+  const socialManagers = team.filter(person => (person.role ? ['staff', 'manager'].includes(person.role) && person.active : true) && isSocialManager(person))
   const box = data?.box || []
   const canPlan = manage || (user.role === 'staff' && !isScriptWriter(user))
   const canArrange = manage || (user.role === 'staff' && isSocialManager(user))

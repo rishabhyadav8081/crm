@@ -11,7 +11,7 @@ const maxItems = 5000
 
 // Models and the authenticated user must be supplied by the server.
 export function createCalendarDatabase({ Item, Task, Project, Client, User, Target }) {
-    const store = createCalendarStore({ Item, Task, Project, clientScope: user => calendarClientScope(user, { Project, Client }), socialCandidates: ids => User.find({ _id: { $in: ids } }).select('_id active deletedAt role specialty duty').lean() })
+    const store = createCalendarStore({ Item, Task, Project, clientScope: user => calendarClientScope(user, { Project, Client }), socialCandidates: ids => User.find({ _id: { $in: ids } }).select('_id active deletedAt role specialty duties').lean() })
     const loadProjects = ids => ids.length ? Project.find({ _id: { $in: ids } }).select(fields).lean() : []
     const loadClientScope = user => calendarClientScope(user, { Project, Client })
     // Management has no extra filter. Returns null for people who cannot use the calendar.

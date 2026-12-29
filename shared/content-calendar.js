@@ -1,19 +1,19 @@
 import { stages } from './workspace.js'
 
 // Job titles are set by an administrator and can be free text, such as "Social Media Lead".
-// A role created in Users & roles states its work. Older accounts only have a job title, so read it from there.
-function dutyOf(person) {
-  if (person?.duty) return person.duty
+// Roles from Users & roles state each kind of work. Older accounts only have a job title, so read it from there.
+function dutiesOf(person) {
+  if (person?.duties?.length) return person.duties
   const title = (typeof person === 'string' ? person : person?.specialty) || ''
-  if (/\bsocial\s*media\b|\bsmm\b/i.test(title)) return 'social'
-  if (/\bscript/i.test(title)) return 'script'
-  return /edit|design|graphic|creative|motion|animat/i.test(title) ? 'content' : 'general'
+  if (/\bsocial\s*media\b|\bsmm\b/i.test(title)) return ['social']
+  if (/\bscript/i.test(title)) return ['script']
+  return [/edit|design|graphic|creative|motion|animat/i.test(title) ? 'content' : 'general']
 }
-export const isSocialManager = person => dutyOf(person) === 'social'
-// Script writers hand over scripts through projects, so they have no part in the content calendar.
-export const isScriptWriter = person => dutyOf(person) === 'script'
+export const isSocialManager = person => dutiesOf(person).includes('social')
+// Script writers hand over scripts through projects. Someone who also does other work still needs the calendar.
+export const isScriptWriter = person => dutiesOf(person).every(duty => duty === 'script')
 // Only editors and designers produce content that is ready for social media.
-export const isContentMaker = person => dutyOf(person) === 'content'
+export const isContentMaker = person => dutiesOf(person).includes('content')
 // Files from these stages are source material, not finished posts.
 export const isShootStage = label => /\b(shoot|shooting|raw|script|description|brief)\b|^production$/i.test(label || '')
 export const isReviewStage = label => /\breview|\bapprov/i.test(label || '')

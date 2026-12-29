@@ -23,11 +23,14 @@ Click your name or avatar to open My profile. All roles, including Admin, can ch
 
 ## Users and roles
 
-Admins and HR open **Users & roles** to create roles, add people and assign roles. A new installation starts with Video Editor, Graphic Designer, Cameraman, Director / DOP, Script Writer, Social Media Manager, Marketing, Manager, HR, Account Manager and Client.
+Admins and HR open **Users & roles** to create roles, add people and assign roles. A new installation starts with Video Editor, Graphic Designer, Cameraman, Director / DOP, Script Writer, Social Media Manager, Marketing, Tech, Intern, Manager, HR, Accounts and Client.
 
 A role has a name, an access level and, for staff, a type of work. The type of work decides whether someone sends finished files to the content box (editing or design), schedules and posts (social media), or does not use the calendar (script writing). Accounts created before roles existed keep their access, and their old job title still decides their type of work until someone gives them a role.
 
-- HR can give Staff, Manager and Client access. Only an admin can create or change HR and Account Manager accounts, and only an admin can delete accounts.
+- One person can have several roles, such as Manager and Accounts, and gets everything those roles allow. A client account cannot have another role.
+- Only admins and people with an Accounts role can open the Accounts section. Several people can have it.
+- A manager without Accounts can add expenses under **My expenses**. They see only their own entries, with no totals, budgets, bills or campaign costs.
+- HR can give Staff, Manager and Client access. Only an admin can create or change people with HR or Accounts access, and only an admin can delete accounts.
 - Nobody can change their own role, and the access of a role is fixed while people have it.
 - A Client account belongs to one client. It only sees that client's own content once it is ready and has a date. Content shared with another client is left out. The server refuses every other request from a client account.
 
@@ -68,7 +71,7 @@ They take an item, download its files, post it manually and mark each platform a
 
 ### Access
 
-Managers see everything. Other staff see the content they added and the content of their projects. Script writers and the Account Manager do not have the calendar. Creators can delete their own content while it is in the box; otherwise only an administrator can delete it. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.
+Managers see everything. Other staff see the content they added and the content of their projects. People who only write scripts, and people with only HR or Accounts access, do not have the calendar. Creators can delete their own content while it is in the box; otherwise only an administrator can delete it. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.
 
 Filter the calendar by a client to see its content. Managers can also set that client's monthly video and graphic targets there.
 

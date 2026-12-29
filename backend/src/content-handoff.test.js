@@ -28,7 +28,8 @@ test('shoot files, other roles and opted-out files stay in the project', () => {
   const base = { project: project(plan, 2), user: editor, body: {}, attachments: files }
   assert.deepEqual(handoffContent({ ...base, project: project(plan, 1) }), [])
   assert.deepEqual(handoffContent({ ...base, user: { ...editor, specialty: 'Camera' } }), [])
-  assert.deepEqual(handoffContent({ ...base, user: { ...editor, role: 'manager' } }), [])
+  assert.deepEqual(handoffContent({ ...base, user: { ...editor, role: 'manager', specialty: 'Manager' } }), [])
+  assert.equal(handoffContent({ ...base, user: { ...editor, role: 'manager', specialty: 'Video Editor + Manager', duties: ['content'] } }).length, 2)
   assert.deepEqual(handoffContent({ ...base, body: { contentBox: { send: false, isSet: false } } }), [])
   assert.deepEqual(handoffContent({ ...base, attachments: [] }), [])
 })

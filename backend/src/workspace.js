@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { assignments, billBalance, billPaid, contributorSubmitted, currentHandoff, hasActiveProjectWork, initialStatus, paymentMethods, projectOwner, sections, stages, substageKey } from '../../shared/workspace.js'
 import { Budget, CampaignPlan, User, WorkflowTemplate, records } from './db.js'
-import { accountsAccess, administrator, management, must } from './access.js'
+import { accountsAccess, addsExpenses, administrator, management, must } from './access.js'
 import { streamInvoice } from './invoice.js'
 import { handoffContent, releasesContent, saveWithContent } from './content-handoff.js'
 
@@ -168,6 +168,10 @@ export function mountWorkspace(app) {
       section, await records[section].find(scope(section, req.user)).sort({ createdAt: -1, _id: -1 }).lean()
     ]))
     const data = Object.fromEntries(entries)
+    // Only what this manager entered, and never a total.
+    if (addsExpenses(req.user)) {
+      data.myExpenses = await records.expenses.find({ owner: req.user.id }).select('title amount date category reference notes createdAt').sort({ date: -1, _id: -1 }).lean()
+    }
     data.recentProjectIds = recent.map(project => project._id)
     if (!management(req.user)) {
       const assigned = data.projects
@@ -263,7 +267,9 @@ export function mountWorkspace(app) {
   app.post('/api/records/:section', async (req, res) => {
     const section = z.enum(Object.keys(sections)).parse(req.params.section)
     if (section === 'purchases') must(!management(req.user), 403, 'Only staff can submit purchase requests.')
-    else must(canManage(section, req.user), 403, 'Access denied.')
+    else must(canManage(section, req.user) || (section === 'expenses' && addsExpenses(req.user)), 403, 'Access denied.')
+    // Campaign budgets belong to Accounts, so an expense from a manager cannot be linked to one.
+    must(section !== 'expenses' || accountsAccess(req.user) || !req.body?.campaignId, 403, 'Accounts access is required to link a campaign.')
     const data = await recordDetails(section, req.body)
     if (data.workflow) await validateWorkflow(data.workflow)
     const status = data.workflow?.[0].label || initialStatus[section]

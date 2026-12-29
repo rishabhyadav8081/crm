@@ -221,6 +221,8 @@ export function RecordForm({ section, record, defaults, team, data, close, save,
   return <Container className={['expenses', 'bills'].includes(section) ? 'expense-entry-dialog' : undefined} title={(record ? 'Edit ' : 'New ') + singular} close={close} busy={working}>
     <form className="form-grid" onSubmit={submit}>
       {fields.map(([key, label, type = 'text', optional]) => {
+        // Managers without Accounts have no campaign budgets to link.
+        if (key === 'campaign' && !data.expenses) return null
         if (key === 'campaign' || (section === 'bills' && key === 'amount')) return <React.Fragment key={key}>
           <CampaignLinkFields record={record} disabled={working} onTotalChange={setResourceTotal} />
           {key === 'amount' && <label>{isAllocatedAmount ? 'Total amount (₹)' : label}{renderAmount(key, record?.[key] ?? defaults?.[key])}</label>}

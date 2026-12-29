@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs'
 import { mountAuth } from '../src/auth.js'
 import { mountPeople } from '../src/people.js'
 import { JobRole, User, Session } from '../src/db.js'
-import { adminDecidesSpecialty } from '../../shared/workspace.js'
+import { accountsAccess, addsExpenses, adminDecidesSpecialty, management } from '../../shared/workspace.js'
+import { isContentMaker, isSocialManager } from '../../shared/content-calendar.js'
 
 const routes = new Map()
 const app = Object.fromEntries(['get', 'post', 'patch', 'delete', 'use'].map(method => [
@@ -23,20 +24,20 @@ function response() {
 
 const editorRole = { _id: 'c'.repeat(24), name: 'Reel Artist', access: 'staff', duty: 'content' }
 const hr = { id: 'd'.repeat(24), role: 'hr' }
-const person = { name: newUser.name, email: newUser.email, password: newUser.password, jobRole: editorRole._id }
-const roleQuery = role => () => ({ lean: async () => role })
+const person = { name: newUser.name, email: newUser.email, password: newUser.password, jobRoles: [editorRole._id] }
+const roleQuery = (...list) => () => ({ lean: async () => list })
 
 test('admin and HR can create users, and the role decides the access', async t => {
   const calls = []
   t.mock.method(User, 'create', async data => { calls.push(data); return { ...data, _id: staff.id } })
-  const find = t.mock.method(JobRole, 'findById', roleQuery(editorRole))
+  const find = t.mock.method(JobRole, 'find', roleQuery(editorRole))
   const handler = routes.get('post /api/people/users')
   await assert.rejects(handler({ user: admin, body: { ...person, role: 'admin' } }, response()))
   await assert.rejects(handler({ user: admin, body: { ...person, password: 'short' } }, response()))
   const res = response()
   await handler({ user: hr, body: person }, res)
   assert.equal(res.code, 201); assert.equal(res.data.role, 'staff'); assert.equal(res.data.specialty, 'Reel Artist')
-  assert.equal(res.data.duty, 'content'); assert.equal(res.data.email, 'editor@example.com')
+  assert.deepEqual(calls[0].duties, ['content']); assert.equal(res.data.email, 'editor@example.com')
   assert.equal(res.data.password, undefined); assert.equal(res.sessionChanged, undefined)
   assert.equal(await bcrypt.compare(newUser.password, calls[0].password), true)
   for (const access of ['hr', 'account_manager']) {
@@ -44,6 +45,28 @@ test('admin and HR can create users, and the role decides the access', async t =
     await assert.rejects(handler({ user: hr, body: person }, response()), { status: 403 })
   }
   assert.equal(calls.length, 1)
+})
+
+test('several roles combine, and a client role stands alone', async t => {
+  let saved
+  t.mock.method(User, 'create', async data => { saved = data; return { ...data, _id: staff.id } })
+  const make = (letter, name, access, duty = 'general') => ({ _id: letter.repeat(24), name, access, duty })
+  const editor = make('1', 'Video Editor', 'staff', 'content'), smm = make('2', 'SMM', 'staff', 'social'), tech = make('5', 'Tech', 'staff')
+  const manager = make('3', 'Manager', 'manager'), accounts = make('4', 'Accounts', 'account_manager'), client = make('6', 'Client', 'client')
+  const find = t.mock.method(JobRole, 'find', roleQuery())
+  const create = async list => {
+    find.mock.mockImplementation(roleQuery(...list))
+    await routes.get('post /api/people/users')({ user: admin, body: { ...person, jobRoles: list.map(role => role._id) } }, response())
+    return saved
+  }
+  const both = await create([accounts, manager])
+  assert.equal(both.role, 'manager'); assert.equal(accountsAccess(both), true); assert.equal(management(both), true); assert.equal(addsExpenses(both), false)
+  const all = await create([editor, smm, manager, tech])
+  assert.equal(all.specialty, 'Video Editor + SMM + Manager + Tech'); assert.deepEqual(all.duties, ['content', 'social']); assert.equal(isSocialManager(all) && isContentMaker(all), true)
+  assert.equal(accountsAccess(all), false); assert.equal(addsExpenses(all), true)
+  const only = await create([accounts])
+  assert.equal(accountsAccess(only), true); assert.equal(management(only), false)
+  await assert.rejects(create([client, manager]), { status: 422 })
 })
 
 test('only admin and HR can open user management', () => {
@@ -55,7 +78,7 @@ test('only admin and HR can open user management', () => {
 })
 
 test('duplicate accounts return conflict', async t => {
-  t.mock.method(JobRole, 'findById', roleQuery(editorRole))
+  t.mock.method(JobRole, 'find', roleQuery(editorRole))
   t.mock.method(User, 'create', async () => { throw Object.assign(new Error('duplicate'), { code: 11000, keyPattern: { email: 1 } }) })
   await assert.rejects(routes.get('post /api/people/users')({ user: admin, body: person }, response()), { status: 409 })
 })
@@ -72,6 +95,8 @@ test('HR cannot change an administrator, HR or themselves, and suspending ends s
     current = { role }
     await assert.rejects(handler({ user: hr, params: { id: staff.id }, body }, response()))
   }
+  current = { role: 'manager', access: ['manager', 'account_manager'] }
+  await assert.rejects(handler({ user: hr, params: { id: staff.id }, body }, response()), { status: 403 })
   current = { role: 'staff' }
   await assert.rejects(handler({ user: hr, params: { id: hr.id }, body }, response()), { status: 403 })
   await handler({ user: hr, params: { id: staff.id }, body }, response())
