@@ -85,7 +85,7 @@ const recentProjects = () => records.projects.find().sort({ createdAt: -1, _id: 
 async function validateWorkflow(steps) {
   if (!steps.length) return
   const ids = [...new Set(steps.flatMap(step => [step.assignee, ...(step.contributors || []).map(person => person.assignee)]))]
-  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null }) === ids.length,
+  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null, role: { $ne: 'client' } }) === ids.length,
     422, 'Select an active employee for each step.')
 }
 
@@ -139,8 +139,8 @@ async function validateReferences(section, data) {
   if (section === 'projects') {
     const [client, producer, editor, reviewer] = await Promise.all([
       records.clients.exists({ _id: data.client }),
-      User.exists({ _id: data.producer, active: true }),
-      data.editor ? User.exists({ _id: data.editor, active: true }) : true,
+      User.exists({ _id: data.producer, active: true, role: { $ne: 'client' } }),
+      data.editor ? User.exists({ _id: data.editor, active: true, role: { $ne: 'client' } }) : true,
       User.exists({ _id: data.reviewer, active: true, role: { $in: ['admin', 'manager'] } })
     ])
     must(client && producer && editor && reviewer, 422, 'Select a valid client and active team members for each stage.')

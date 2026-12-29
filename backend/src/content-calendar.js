@@ -35,6 +35,11 @@ export function mountContentCalendar(app) {
       titles(records.projects, all.flatMap(item => item.projectId || [])),
       ['admin', 'manager', 'staff'].includes(user.role) ? records.clients.find().select('title').sort({ title: 1 }).lean() : []
     ])
+    if (user.role === 'client') {
+      // Leave out who did the work and where it came from.
+      return { items: items.map(({ id, title, date, kind, ready, isSet, description, attachments, destinations }) => ({ id, title, date, kind, ready, isSet, description, attachments,
+        destinations: destinations.map(({ clientId, platform, status, postedAt }) => ({ clientId, platform, status, postedAt })) })), clients }
+    }
     return { items, box, clients, projects, clientOptions }
   }
   mountContentCalendarRoutes(app, { store, targets, readMonth: monthWithNames })

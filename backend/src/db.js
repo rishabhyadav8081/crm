@@ -7,11 +7,15 @@ const timestamps = { timestamps: true }
 const userSchema = new Schema({
   name: String, email: { type: String, unique: true }, password: { type: String, select: false },
   role: { type: String, enum: roles, default: 'staff' },
-  specialty: String, phone: String, bio: String, avatarVersion: String, avatar: { type: Buffer, select: false }, active: { type: Boolean, default: true }, deletedAt: Date
+  specialty: String, jobRole: String, duty: String, client: String, phone: String, bio: String, avatarVersion: String, avatar: { type: Buffer, select: false }, active: { type: Boolean, default: true }, deletedAt: Date
 }, timestamps)
 userSchema.index({ role: 1 }, { name: 'single_account_manager', unique: true,
   partialFilterExpression: { role: 'account_manager', deletedAt: null } })
 export const User = mongoose.model('User', userSchema)
+// A role such as Video Editor. Its access and work are copied to each person who has it.
+export const JobRole = mongoose.model('JobRole', new Schema({
+  name: String, key: { type: String, unique: true }, access: { type: String, enum: roles }, duty: String
+}, timestamps))
 export const Session = mongoose.model('Session', new Schema({
   token: { type: String, unique: true }, user: Schema.Types.ObjectId,
   expires: { type: Date, expires: 0 }
@@ -88,7 +92,7 @@ export async function connect(uri) {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000
   })
-  await Promise.all([User, Session, Budget, Alert, WorkflowTemplate, Task, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
+  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
   return mongoose.connection.name
 }
 

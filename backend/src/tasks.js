@@ -23,7 +23,7 @@ const activity = (user, kind, text) => ({
 })
 
 async function validateAssignees(ids) {
-  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null }) === ids.length,
+  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null, role: { $ne: 'client' } }) === ids.length,
     422, 'Select active employees for this task.')
 }
 

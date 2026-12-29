@@ -11,6 +11,7 @@ export async function calendarMemberProjects(user, Project) { active(user); if (
 // Staff choose the client when they add content, so management and staff can use any client.
 export async function calendarClientScope(user, { Client }) {
     active(user)
+    if (user.role === 'client') return new Set(user.client ? [user.client] : [])
     if (!['admin', 'manager', 'staff'].includes(user.role)) return new Set()
     const clients = await Client.find({}).select('_id').lean()
     return new Set(clients.map(client => String(client._id)))

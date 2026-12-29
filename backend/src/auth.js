@@ -14,19 +14,17 @@ const cookie = { httpOnly: true, sameSite: 'lax', secure: production, path: '/' 
 const smtp = process.env.SMTP_URL && process.env.MAIL_FROM
   ? nodemailer.createTransport(process.env.SMTP_URL) : null
 const tokenHash = value => createHash('sha256').update(value).digest('hex')
-const passwordInput = z.string()
+export const passwordInput = z.string()
   .refine(value => value.trim().length > 0, 'Enter a password.')
   .refine(value => Buffer.byteLength(value) <= 72, 'Password must be at most 72 bytes.')
-const credentials = z.object({
+export const credentials = z.object({
   email: z.email().max(254).transform(email => email.toLowerCase()),
   password: passwordInput
 })
-const publicPerson = ({ _id, name, specialty, avatarVersion }) => ({ _id, name, specialty: specialtyLabel(specialty), avatarVersion })
-const editableRole = z.enum(['manager', 'staff', 'account_manager'])
-const customSpecialty = z.string().trim().min(1).max(80).transform(specialtyLabel)
-const safeUser = user => ({
+const publicPerson = ({ _id, name, specialty, duty, avatarVersion }) => ({ _id, name, specialty: specialtyLabel(specialty), duty, avatarVersion })
+export const safeUser = user => ({
   ...publicPerson(user), email: user.email, role: user.role, active: user.active,
-  phone: user.phone, bio: user.bio
+  phone: user.phone, bio: user.bio, jobRole: user.jobRole, client: user.client
 })
 const id = z.string().regex(/^[a-f\d]{24}$/)
 
@@ -34,6 +32,15 @@ const authLimit = rateLimit({
   windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Too many attempts. Try again in 15 minutes.' }
 })
+
+// Everything is closed to client accounts unless it is listed here, including anything added later.
+function clientMayOpen({ method, path, user }) {
+  if (method === 'GET') {
+    return path === '/me' || path === '/content-calendar' || path === '/team/' + user.id + '/avatar' ||
+      /^\/content-calendar\/[a-f\d]{24}\/files\/\d+(\/(view|thumbnail))?$/.test(path)
+  }
+  return (method === 'PATCH' && ['/me', '/me/password'].includes(path)) || (method === 'POST' && path === '/logout')
+}
 
 async function startSession(res, user, status = 200) {
   const token = randomBytes(32).toString('hex')
@@ -75,6 +82,7 @@ export function mountAuth(app) {
     req.session = await Session.findOne({ token: tokenHash(token), expires: { $gt: new Date() } })
     req.user = req.session && await User.findById(req.session.user)
     must(req.user?.active && !req.user.deletedAt, 401, 'Sign in with an active account to continue.')
+    must(req.user.role !== 'client' || clientMayOpen(req), 403, 'This is not available to client accounts.')
     next()
   })
   app.get('/api/me', (req, res) => res.json(safeUser(req.user)))
@@ -126,57 +134,15 @@ export function mountAuth(app) {
     res.clearCookie('bih_session', cookie).json({ ok: true })
   })
   app.get('/api/team', async (req, res) => {
-    const filter = { deletedAt: null, ...(administrator(req.user) ? {} : { active: true }) }
+    // Client accounts are not teammates, so they never appear in assignment lists.
+    const filter = { deletedAt: null, role: { $ne: 'client' }, ...(administrator(req.user) ? {} : { active: true }) }
     const users = await User.find(filter).sort({ name: 1 })
     res.json(users.map(user => management(req.user) ? safeUser(user) : publicPerson(user)))
-  })
-  app.post('/api/team', authLimit, async (req, res) => {
-    must(administrator(req.user), 403, 'Administrator access is required.')
-    const data = credentials.extend({
-      name: z.string().trim().min(2).max(80),
-      password: passwordInput.refine(value => value.length >= 8, 'Use at least 8 characters.'),
-      role: editableRole,
-      specialty: customSpecialty,
-      active: z.boolean().default(true)
-    }).parse(req.body)
-    let user
-    try {
-      user = await User.create({ ...data, password: await bcrypt.hash(data.password, 12) })
-    } catch (error) {
-      if (error.code === 11000) {
-        must(false, 409, error.keyPattern?.role
-          ? 'Only one Account Manager is allowed. Change the current Account Manager’s role first.'
-          : 'An account with this email already exists.')
-      }
-      throw error
-    }
-    // Creating an employee must never replace the administrator's session.
-    res.status(201).json(safeUser(user))
-  })
-  app.patch('/api/team/:id', async (req, res) => {
-    must(administrator(req.user), 403, 'Administrator access is required.')
-    const userId = id.parse(req.params.id)
-    const changes = z.object({ role: editableRole, active: z.boolean(), specialty: customSpecialty.optional() }).parse(req.body)
-    const filter = { _id: userId, deletedAt: null, role: changes.role === 'account_manager'
-      ? { $in: ['staff', 'account_manager'] } : { $ne: 'admin' } }
-    let user
-    try {
-      user = await User.findOneAndUpdate(filter, changes, { new: true, runValidators: true })
-    } catch (error) {
-      if (changes.role === 'account_manager' && error.code === 11000) {
-        must(false, 409, 'Only one Account Manager is allowed. Change the current Account Manager’s role first.')
-      }
-      throw error
-    }
-    must(user, 404, changes.role === 'account_manager'
-      ? 'Choose a staff member to assign as Account Manager.' : 'Editable team member not found.')
-    if (!changes.active) await Session.deleteMany({ user: userId })
-    res.json(safeUser(user))
   })
   app.get('/api/team/deleted', async (req, res) => {
     must(administrator(req.user), 403, 'Administrator access is required.')
     const users = await User.find({
-      role: { $in: ['manager', 'staff', 'account_manager'] },
+      role: { $ne: 'admin' },
       active: false, deletedAt: { $type: 'date' }
     }).select('name email role deletedAt').sort({ deletedAt: -1 })
     res.json(users)
@@ -188,7 +154,7 @@ export function mountAuth(app) {
     // Project, task, alert and other business records are deliberately retained.
     await User.db.transaction(async session => {
       const user = await User.findOneAndDelete(
-        { _id: userId, role: { $in: ['manager', 'staff', 'account_manager'] } },
+        { _id: userId, role: { $ne: 'admin' } },
         { session }
       )
       must(user, 404, 'Editable team member not found.')

@@ -1,0 +1,29 @@
+.people-tabs { display: flex; gap: 6px; }
+.people-tabs button { padding: 9px 15px; border-radius: 9px; font-size: .9rem; font-weight: 700; color: #665753; }
+.people-tabs button:hover { background: #f1e8e2; }
+.people-tabs button[aria-pressed="true"] { background: #291416; color: #fff5eb; }
+.people-tabs span { margin-left: 4px; font-size: .8rem; font-weight: 600; opacity: .75; }
+.people-list { margin: 0; padding: 0; list-style: none; }
+.people-list li { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) 105px 88px; align-items: center; gap: 14px; padding: 12px 16px; }
+.people-list.people-roles li { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) 140px; }
+.people-list li + li { border-top: 1px solid #efe8e4; }
+.people-avatar { display: flex; align-items: center; gap: 9px; }
+.people-info, .people-role { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.people-info span, .people-role span, .people-locked { font-size: .82rem; color: #706260; }
+.people-role strong { font-size: .88rem; }
+.people-role .people-pending { color: #8e4a20; }
+.people-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.client-shell { min-height: 100dvh; }
+.client-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 32px; background: #291416; }
+.client-bar .brand-mark { width: 150px; }
+.client-bar .account-profile { display: flex; align-items: center; gap: 9px; color: #fff5eb; font-weight: 650; }
+@media (max-width: 760px) {
+  .people-list li, .people-list.people-roles li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px 12px; padding: 13px; }
+  .people-list.people-roles li { grid-template-columns: minmax(0, 1fr) auto; }
+  .people-list:not(.people-roles) .people-role { grid-column: 2; grid-row: 2; }
+  .people-list:not(.people-roles) .people-actions { grid-column: 3; grid-row: 1; }
+  .people-status { grid-column: 3; grid-row: 2; justify-self: end; }
+  .people-roles .people-role { grid-column: 1; }
+  .people-roles .people-actions { grid-column: 2; grid-row: 1 / span 2; }
+  .client-bar { padding: 11px 16px; }
+}

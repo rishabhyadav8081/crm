@@ -94,7 +94,7 @@ function TaskDetail({ task, user, team, manage, admin, close, edit, save, reload
         </select></label>}
         {manage && <button className="button secondary" disabled={busy} onClick={edit}>Edit task</button>}
       </div>
-      {(manage || (task.assignees.includes(user._id) && isContentMaker(user.specialty))) && <TaskContent task={task} reload={reload} />}
+      {(manage || (task.assignees.includes(user._id) && isContentMaker(user))) && <TaskContent task={task} reload={reload} />}
       <div className="history"><h3>Activity</h3>{selection.controls}{selection.feedback}<ul>{[...task.activity].reverse().map(entry => <li key={entry._id}>
         {messages.includes(entry) && selection.checkbox(entry)}
         <strong>{entry.kind === 'Flag' && <Flag size={14} className="overdue" aria-label="Flag" />} {entry.kind}</strong>

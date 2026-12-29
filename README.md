@@ -21,6 +21,16 @@ Click your name or avatar to open My profile. All roles, including Admin, can ch
 
 `ADMIN_PASSWORD` and `ADMIN_EMAIL` are used for initial admin bootstrapping. Once the administrator exists, restarting the application does not replace their database password with the environment password. Keep the bootstrap settings private.
 
+## Users and roles
+
+Admins and HR open **Users & roles** to create roles, add people and assign roles. A new installation starts with Video Editor, Graphic Designer, Cameraman, Director / DOP, Script Writer, Social Media Manager, Marketing, Manager, HR, Account Manager and Client.
+
+A role has a name, an access level and, for staff, a type of work. The type of work decides whether someone sends finished files to the content box (editing or design), schedules and posts (social media), or does not use the calendar (script writing). Accounts created before roles existed keep their access, and their old job title still decides their type of work until someone gives them a role.
+
+- HR can give Staff, Manager and Client access. Only an admin can create or change HR and Account Manager accounts, and only an admin can delete accounts.
+- Nobody can change their own role, and the access of a role is fixed while people have it.
+- A Client account belongs to one client. It only sees that client's own content once it is ready and has a date. Content shared with another client is left out. The server refuses every other request from a client account.
+
 ## Existing records stored on the Mac
 
 Stop the old CRM before running `npm run connect:atlas`. This one-time command copies and verifies existing local records before starting the Atlas-backed CRM. Record IDs are preserved, conflicts stop the copy, and sessions are excluded. Afterward, use `npm start` for normal operation and sign in again.

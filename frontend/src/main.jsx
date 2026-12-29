@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlarmClock, CalendarDays, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, FolderKanban, LayoutDashboard, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
+import { AlarmClock, CalendarDays, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, ShieldCheck, FolderKanban, LayoutDashboard, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
 import { isScriptWriter } from '../../shared/content-calendar.js'
-import { accountsAccess, management, roleLabel, assignments, sections } from '../../shared/workspace.js'
+import { accountsAccess, management, managesPeople, roleLabel, assignments, sections } from '../../shared/workspace.js'
 import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
 import { ProjectMonitor } from './ProjectMonitor.jsx'
 import { ActiveWork } from './ActiveWork.jsx'
 import { Overview } from './Overview.jsx'
 import { RecordDetail, RecordsView } from './Records.jsx'
 import { Team } from './Team.jsx'
+import { People } from './People.jsx'
+import { ClientPortal } from './ClientPortal.jsx'
 import { Alerts, isUnread, useAlerts } from './Alerts.jsx'
 import { PurchaseDetail, Purchases } from './Purchases.jsx'
 import { Profile } from './Profile.jsx'
@@ -24,9 +26,10 @@ import './style.css'
 const navigation = [
   ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['calendar', CalendarDays], ['tasks', ClipboardList], ['alerts', AlarmClock], ['clients', Building2], ['team', UsersRound]]],
   ['Operations', [['purchases', ClipboardList]]],
+  ['Administration', [['people', ShieldCheck]]],
   ['Accounts', [['accounts', LayoutDashboard], ['accounts-analytics', ChartNoAxesCombined], ['campaigns', FolderKanban], ['vendors', Store], ['bills', ReceiptText], ['expenses', Wallet]]]
 ]
-const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
+const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', people: 'Users & roles', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
 const label = (page, user) => page === 'active' && user.role === 'admin' ? 'Project monitor' : sections[page]?.label || labels[page]
 const currentPage = () => location.hash.slice(1) || 'active'
 
@@ -44,9 +47,9 @@ function Workspace({ user, onLogout, onProfile }) {
   const { alerts, alertNotice, alertsError, refresh: refreshAlerts, dismissAlert } = useAlerts(user)
   const { notice: handoffNotice, dismiss: dismissHandoff } = useHandoffNotices(user._id)
   const unreadAlerts = alerts.filter(alert => isUnread(alert, user)).length
-  const groups = navigation.filter(([name]) => name !== 'Accounts' || accountsAccess(user))
+  const groups = navigation.filter(([name]) => name === 'Accounts' ? accountsAccess(user) : name !== 'Administration' || managesPeople(user))
     .map(([name, items]) => [name, name === 'Workspace' && !management(user)
-      ? items.filter(([value]) => !['clients', 'overview', ...(user.role === 'account_manager' || isScriptWriter(user.specialty) ? ['calendar'] : [])].includes(value)) : items])
+      ? items.filter(([value]) => !['clients', 'overview', ...(['account_manager', 'hr'].includes(user.role) || isScriptWriter(user) ? ['calendar'] : [])].includes(value)) : items])
   const [section, routeId, routeMode] = page.split('/')
   const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : 'active'
   const project = selected === 'projects' && routeId ? workspace?.projects.find(item => item._id === routeId) : null
@@ -169,7 +172,8 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'campaigns' ? <Campaigns open={open} entries={workspace} user={user} planId={routeId} returnMonth={routeMode} go={go} />
           : selected === 'accounts-analytics' ? <AccountsAnalytics data={workspace} routeMonth={routeId} go={go} open={open} refreshKey={refreshKey} />
           : selected === 'accounts' ? <Accounts data={workspace} add={add} open={open} go={go} />
-          : selected === 'team' ? <Team team={team} user={user} refresh={refresh} />
+          : selected === 'team' ? <Team team={team} user={user} go={go} />
+          : selected === 'people' ? <People user={user} tab={routeId} go={go} refreshTeam={refresh} />
             : selected === 'alerts' ? <Alerts alerts={alerts} alertsError={alertsError} user={user} team={team} refresh={refreshAlerts} focus={alertFocus} />
             : <RecordsView key={page} section={selected} vendorId={selected === 'bills' ? routeId : undefined} expenseMonth={selected === 'expenses' ? routeId : undefined} setExpenseMonth={month => go('expenses/' + month)} data={workspace} team={team} user={user} add={add} open={open} refreshKey={refreshKey} reload={load} />
           : !error && <p role="status">Loading workspace…</p>}
@@ -219,6 +223,7 @@ function App() {
   useEffect(check, [check])
   if (error) return <main className="standalone"><p role="alert">{error}</p><button className="button primary" onClick={check}>Retry</button></main>
   if (user === undefined) return <main className="standalone" role="status">Loading workspace…</main>
+  if (user?.role === 'client') return <ClientPortal user={user} onLogout={resetUser} onProfile={setUser} />
   return user ? <Workspace user={user} onLogout={resetUser} onProfile={setUser} /> : <Auth onLogin={setUser} />
 }
 class ErrorBoundary extends React.Component {

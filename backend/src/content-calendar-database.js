@@ -11,18 +11,20 @@ const maxItems = 5000
 
 // Models and the authenticated user must be supplied by the server.
 export function createCalendarDatabase({ Item, Task, Project, Client, User, Target }) {
-    const store = createCalendarStore({ Item, Task, Project, clientScope: user => calendarClientScope(user, { Project, Client }), socialCandidates: ids => User.find({ _id: { $in: ids } }).select('_id active deletedAt role specialty').lean() })
+    const store = createCalendarStore({ Item, Task, Project, clientScope: user => calendarClientScope(user, { Project, Client }), socialCandidates: ids => User.find({ _id: { $in: ids } }).select('_id active deletedAt role specialty duty').lean() })
     const loadProjects = ids => ids.length ? Project.find({ _id: { $in: ids } }).select(fields).lean() : []
     const loadClientScope = user => calendarClientScope(user, { Project, Client })
     // Management has no extra filter. Returns null for people who cannot use the calendar.
     async function visibleTo(user) {
         must(user?.id && user.active && !user.deletedAt, 401, 'Sign in with an active account to continue.')
         if (['admin', 'manager'].includes(user.role)) return {}
+        // Clients only see their own content, and only once it is ready and has a date.
+        if (user.role === 'client') return user.client ? { ready: true, 'destinations.clientId': user.client } : null
         if (user.role !== 'staff') return null
         const alternatives = [{ createdBy: user.id, projectId: null }]
         const members = await calendarMemberProjects(user, Project)
         if (members.length) alternatives.push({ projectId: { $in: members.map(project => String(project._id)) } })
-        if (isSocialManager(user.specialty)) alternatives.push({ ready: true })
+        if (isSocialManager(user)) alternatives.push({ ready: true })
         return { $or: alternatives }
     }
     const find = async (query, sort, message) => { const rows = await Item.find(query).sort(sort).limit(maxItems + 1).lean(); must(rows.length <= maxItems, 413, message); return rows }
@@ -34,7 +36,7 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
         return readCalendarMonth(user, month, { loadItems, loadProjects, loadClientScope })
     }
     const readBox = async user => {
-        const visible = await visibleTo(user)
+        const visible = user?.role === 'client' ? null : await visibleTo(user)
         if (!visible) return []
         return readCalendarBox(user, { loadItems: () => find({ date: null, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content is waiting in the box.'), loadProjects, loadClientScope })
     }

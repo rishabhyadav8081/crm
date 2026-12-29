@@ -345,10 +345,10 @@ export function ContentCalendar({ user, team, data: workspace }) {
     (manage || workspace.assignedProjectIds.includes(project._id))), [workspace, manage])
   const clients = data?.clientOptions || []
   const names = { ...Object.fromEntries(clients.map(entry => [entry._id, entry.title])), ...shown?.clients }
-  const socialManagers = team.filter(person => (person.role ? person.role === 'staff' && person.active : true) && isSocialManager(person.specialty))
+  const socialManagers = team.filter(person => (person.role ? person.role === 'staff' && person.active : true) && isSocialManager(person))
   const box = data?.box || []
-  const canPlan = manage || (user.role === 'staff' && !isScriptWriter(user.specialty))
-  const canArrange = manage || (user.role === 'staff' && isSocialManager(user.specialty))
+  const canPlan = manage || (user.role === 'staff' && !isScriptWriter(user))
+  const canArrange = manage || (user.role === 'staff' && isSocialManager(user))
   const countFor = id => (shown?.items || []).filter(item => item.destinations.some(value => value.clientId === id)).length
   const items = (shown?.items || []).filter(item => !client || item.destinations.some(value => value.clientId === client))
   const visible = items.filter(item => !state || contentState(item).key === state)

@@ -1,12 +1,19 @@
 import { stages } from './workspace.js'
 
 // Job titles are set by an administrator and can be free text, such as "Social Media Lead".
-export const isSocialManager = specialty => /\bsocial\s*media\b|\bsmm\b/i.test(specialty || '')
+// A role created in Users & roles states its work. Older accounts only have a job title, so read it from there.
+function dutyOf(person) {
+  if (person?.duty) return person.duty
+  const title = (typeof person === 'string' ? person : person?.specialty) || ''
+  if (/\bsocial\s*media\b|\bsmm\b/i.test(title)) return 'social'
+  if (/\bscript/i.test(title)) return 'script'
+  return /edit|design|graphic|creative|motion|animat/i.test(title) ? 'content' : 'general'
+}
+export const isSocialManager = person => dutyOf(person) === 'social'
 // Script writers hand over scripts through projects, so they have no part in the content calendar.
-export const isScriptWriter = specialty => /\bscript/i.test(specialty || '')
+export const isScriptWriter = person => dutyOf(person) === 'script'
 // Only editors and designers produce content that is ready for social media.
-export const isContentMaker = specialty => /edit|design|graphic|creative|motion|animat/i.test(specialty || '')
-  && !isSocialManager(specialty) && !isScriptWriter(specialty)
+export const isContentMaker = person => dutyOf(person) === 'content'
 // Files from these stages are source material, not finished posts.
 export const isShootStage = label => /\b(shoot|shooting|raw|script|description|brief)\b|^production$/i.test(label || '')
 export const isReviewStage = label => /\breview|\bapprov/i.test(label || '')

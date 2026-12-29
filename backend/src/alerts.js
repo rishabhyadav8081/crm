@@ -39,7 +39,7 @@ export function mountAlerts(app) {
   app.post('/api/alerts', async (req, res) => {
     const input = createInput.parse(req.body)
     must(input.assignee !== req.user.id, 422, 'Select the teammate you need help from.')
-    const assignee = await User.findOne({ _id: input.assignee, active: true, deletedAt: null }).select('name')
+    const assignee = await User.findOne({ _id: input.assignee, active: true, deletedAt: null, role: { $ne: 'client' } }).select('name')
     must(assignee, 422, 'The selected teammate is no longer active.')
     const alert = await Alert.create({
       ...input, assigneeName: assignee.name, author: req.user.id, authorName: req.user.name

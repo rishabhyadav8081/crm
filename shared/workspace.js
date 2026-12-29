@@ -1,5 +1,24 @@
-export const roles = ['admin', 'manager', 'staff', 'account_manager']
-export const roleLabel = role => ({ admin: 'Admin', manager: 'Manager', staff: 'Staff', account_manager: 'Account Manager' })[role]
+// Access levels decide what someone can open. Job roles, such as Video Editor, are created in Users & roles and use one of these.
+export const roles = ['admin', 'manager', 'staff', 'account_manager', 'hr', 'client']
+export const roleLabel = role => ({ admin: 'Admin', manager: 'Manager', staff: 'Staff', account_manager: 'Account Manager', hr: 'HR', client: 'Client' })[role]
+export const accessDetails = {
+  staff: 'Works on assigned projects and tasks.',
+  manager: 'Sees and manages all projects, tasks, clients and content.',
+  hr: 'Adds users and roles. Has no access to accounts or client content.',
+  account_manager: 'Manages bills, vendors, expenses and campaigns. Only one person can have this access.',
+  client: 'Sees only their own scheduled content. Cannot open anything else.'
+}
+export const duties = {
+  content: ['Editing or design', 'Finished files go to the content box.'],
+  social: ['Social media', 'Schedules content and marks it as posted.'],
+  shoot: ['Shoot', 'Camera, direction and production work.'],
+  script: ['Script writing', 'Does not use the content calendar.'],
+  general: ['Other team work', 'Marketing, development and everything else.']
+}
+export const managesPeople = user => user.role === 'admin' || user.role === 'hr'
+// HR cannot hand out access that is equal to or beyond its own responsibility.
+export const grantableAccess = user => user.role === 'admin' ? ['staff', 'manager', 'hr', 'account_manager', 'client']
+  : user.role === 'hr' ? ['staff', 'manager', 'client'] : []
 export const management = user => user.role === 'admin' || user.role === 'manager'
 export const accountsAccess = user => user.role === 'admin' || user.role === 'account_manager'
 export const adminDecidesSpecialty = 'Let admin decide'
