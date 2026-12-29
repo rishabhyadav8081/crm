@@ -3,6 +3,7 @@ import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import { itemClients } from '../../shared/content-calendar.js'
 import { isDriveLink } from '../../shared/drive-links.js'
+import { must } from './access.js'
 import { createCalendarDatabase } from './content-calendar-database.js'
 import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 import { mountContentCalendarRoutes } from './content-calendar-routes.js'
@@ -12,6 +13,8 @@ import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUplo
 const version = z.number().int().nonnegative()
 const claimInput = z.object({ version, claimed: z.boolean() }).strict()
 const scheduleInput = z.object({ version, data: z.unknown() }).strict()
+const viewable = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/x-m4v', 'video/quicktime', 'video/webm',
+  'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'application/pdf']
 const position = z.coerce.number().int().min(0).max(49)
 const versioned = z.object({ version }).strict()
 const linkInput = z.object({ name: z.string().trim().min(1).max(200),
@@ -73,19 +76,34 @@ export function mountContentCalendar(app) {
   app.post(path + '/links', async (req, res) => {
     res.status(201).json(await attach(req, linkInput.parse(req.body)))
   })
-  app.get(path + '/files/:index', async (req, res) => {
-    const file = await store.file(req.user, req.params.id, position.parse(req.params.index))
-    if (!file.fileId) return res.redirect(file.url)
+  // Streams from Drive after checking access. Ranges let videos start quickly and seek.
+  async function sendFile(req, res, file, prepare) {
     const abort = new AbortController()
     res.once('close', () => abort.abort())
     const range = /^bytes=\d*-\d*$/.test(req.get('range') || '') ? req.get('range') : undefined
     const source = await openDriveFile(file.fileId, range, abort.signal)
-    res.status(source.status === 206 ? 206 : 200).attachment(file.name).type('application/octet-stream')
+    prepare(source)
+    res.status(source.status === 206 ? 206 : 200)
     for (const header of ['content-length', 'content-range', 'accept-ranges']) {
       if (source.headers.get(header)) res.set(header, source.headers.get(header))
     }
     try { await pipeline(Readable.fromWeb(source.body), res) }
-    catch (error) { if (!abort.signal.aborted) console.error('Calendar download interrupted', error.code || error.name) }
+    catch (error) { if (!abort.signal.aborted) console.error('Calendar file interrupted', error.code || error.name) }
+  }
+  app.get(path + '/files/:index', async (req, res) => {
+    const file = await store.file(req.user, req.params.id, position.parse(req.params.index))
+    if (!file.fileId) return res.redirect(file.url)
+    await sendFile(req, res, file, () => res.attachment(file.name).type('application/octet-stream'))
+  })
+  app.get(path + '/files/:index/view', async (req, res) => {
+    const file = await store.file(req.user, req.params.id, position.parse(req.params.index))
+    must(file.fileId, 404, 'Open this link in Google Drive.')
+    await sendFile(req, res, file, source => {
+      const type = source.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+      // Never show types that can run code on the CRM's address, such as HTML or SVG.
+      if (!viewable.includes(type)) { source.body.cancel().catch(() => {}); must(false, 415, 'This file cannot be previewed. Download it to open it.') }
+      res.type(type).set({ 'Content-Disposition': 'inline', 'Cache-Control': 'private, max-age=3600' })
+    })
   })
   app.get(path + '/files/:index/thumbnail', async (req, res) => {
     const file = await store.file(req.user, req.params.id, position.parse(req.params.index))

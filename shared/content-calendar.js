@@ -8,6 +8,15 @@ export const itemClients = item => item.destinations?.length
 export const contentKinds = ['video', 'graphic', 'other']
 export const contentPlatforms = ['Instagram', 'Facebook', 'YouTube', 'LinkedIn', 'X', 'Threads', 'Pinterest', 'WhatsApp']
 export const maxContentFiles = 50
+const previewTypes = {
+  image: ['jpg', 'jpeg', 'png', 'webp', 'gif'], video: ['mp4', 'm4v', 'mov', 'webm'],
+  audio: ['mp3', 'm4a', 'wav', 'ogg'], pdf: ['pdf']
+}
+// What a browser can be expected to show. Everything else falls back to a Drive thumbnail.
+export function previewType(name) {
+  const extension = String(name).toLowerCase().match(/\.([a-z\d]{1,12})$/)?.[1]
+  return Object.keys(previewTypes).find(type => previewTypes[type].includes(extension)) || 'other'
+}
 
 // Shared content calendar state helpers. These do not perform authorization.
 export function postingSummary(destinations) {

@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarPlus, FileText, Files, Image, Inbox, Layers, Plus, Trash2, Upload } from 'lucide-react'
-import { contentKinds, contentPlatforms, itemClients } from '../../shared/content-calendar.js'
+import { CalendarPlus, Files, Image, Inbox, Layers, Plus, Trash2, Upload } from 'lucide-react'
+import { contentKinds, contentPlatforms, itemClients, previewType } from '../../shared/content-calendar.js'
 import { calendarPath, fileProblem, uploadContentFile } from './content-upload.js'
-import { kindIcons } from './ContentCalendarGrid.jsx'
+import { LocalMedia, MediaCollage } from './ContentMedia.jsx'
 import { api, Dialog, today } from './ui.jsx'
 
 export const kindLabels = { video: 'Video', graphic: 'Graphic', other: 'Other' }
-const kindOf = file => file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'graphic' : 'other'
+const kindOf = file => file.type.startsWith('video/') || previewType(file.name) === 'video' ? 'video' : file.type.startsWith('image/') ? 'graphic' : 'other'
 const cleanName = name => name.replace(/\.[a-z\d]{1,12}$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 160) || 'Untitled'
 
 export function DropBox({ choose, label }) {
@@ -19,32 +19,6 @@ export function DropBox({ choose, label }) {
     <Upload size={22} aria-hidden="true" /><strong>{label}</strong>
     <button type="button" className="button secondary" onClick={() => picker.current.click()}>Choose files</button>
   </div>
-}
-
-// Drive needs a little time to create a thumbnail, so fall back to an icon.
-export function Thumbnail({ item, file, large }) {
-  const [failed, setFailed] = useState(false)
-  const Icon = kindIcons[item.kind] || FileText
-  return <span className={'cc-thumb' + (large ? ' cc-thumb-large' : '')} aria-hidden="true">
-    {failed || !file || file.link ? <Icon size={large ? 30 : 20} />
-      : <img alt="" loading="lazy" draggable={false} src={'/api' + calendarPath + '/' + item.id + '/files/' + file.index + '/thumbnail' + (large ? '?size=large' : '')} onError={() => setFailed(true)} />}
-  </span>
-}
-
-function LocalPreview({ file }) {
-  const [url, setUrl] = useState('')
-  const [failed, setFailed] = useState(false)
-  const kind = kindOf(file)
-  useEffect(() => {
-    if (kind === 'other') return
-    const value = URL.createObjectURL(file)
-    setUrl(value)
-    return () => URL.revokeObjectURL(value)
-  }, [file, kind])
-  const Icon = kindIcons[kind]
-  return <span className="cc-thumb" aria-hidden="true">{url && !failed ? kind === 'video'
-    ? <video src={url + '#t=0.1'} muted playsInline preload="metadata" onError={() => setFailed(true)} />
-    : <img alt="" src={url} onError={() => setFailed(true)} /> : <Icon size={20} />}</span>
 }
 
 export function DropDialog({ initialFiles = [], client, clients, settings, close, saved }) {
@@ -127,8 +101,8 @@ export function DropDialog({ initialFiles = [], client, clients, settings, close
         <label><input type="radio" name="mode" checked={mode === 'set'} onChange={() => { setMode('set'); setError('') }} /><span><strong><Layers size={16} aria-hidden="true" />Set of posts</strong>They go out together and always move as one.</span></label>
         <label><input type="radio" name="mode" checked={mode === 'single'} onChange={() => { setMode('single'); setError('') }} /><span><strong><Files size={16} aria-hidden="true" />Single posts</strong>Each file is its own post with its own date.</span></label>
       </fieldset>}
-      {!!files.length && <ul className="cc-files wide">{files.map((row, index) => <li key={index}>
-        <LocalPreview file={row.file} />
+      {!!files.length && <ul className="cm-tiles wide">{files.map((row, index) => <li key={index}>
+        <LocalMedia file={row.file} />
         {separate ? <input aria-label={'Title for ' + row.file.name} required maxLength={160} value={row.title}
           onChange={event => setFiles(current => current.map((value, position) => position === index ? { ...value, title: event.target.value } : value))} />
           : <span>{row.file.name}</span>}
@@ -161,7 +135,7 @@ export function ScheduleDialog({ item, date, names, close, save }) {
   }
   return <Dialog title={item.date ? 'Edit schedule' : 'Schedule content'} context={clients.map(id => names[id] || 'Unknown client').join(', ')} close={close} busy={working} className="cc-dialog">
     <form className="form-grid" onSubmit={submit}>
-      <div className="wide cc-schedule-head"><Thumbnail item={item} file={item.attachments[0]} /><span><strong>{item.title}</strong>
+      <div className="wide cc-schedule-head"><MediaCollage item={item} /><span><strong>{item.title}</strong>
         {item.isSet && <small><Layers size={14} aria-hidden="true" />Set of {item.attachments.length}. All of them are posted together.</small>}</span></div>
       <label className="wide">Posting date<input name="date" type="date" required disabled={item.locked} defaultValue={date || item.date || today()} /></label>
       <label className="wide">Description<textarea name="description" rows={5} maxLength={5000} defaultValue={item.description} placeholder="Caption, hashtags and any notes for the post" /></label>
@@ -225,9 +199,9 @@ export function ContentBox({ items, names, client, setClient, canAdd, canArrange
     {visible.length ? <>{canArrange && <p className="cc-box-hint"><span className="cc-hint-mouse">Drag content onto a date to schedule it.</span><span className="cc-hint-touch">Tap the calendar button to schedule content.</span></p>}
       <ul className="cc-box-list">{visible.map(item => <li key={item.id} className={'cc-box-item' + (item.isSet ? ' cc-box-set' : '') + (dragging?.id === item.id ? ' cc-dragging' : '')}
         draggable={item.canSchedule && item.ready} onDragStart={event => startDrag(event, item)} onDragEnd={endDrag}>
-        <Thumbnail item={item} file={item.attachments[0]} />
         <button type="button" className="cc-box-open" onClick={() => onSelect(item)}>
-          <strong>{item.title}</strong><span>{itemClients(item).map(id => names[id] || 'Unknown client').join(', ')}</span>
+          <MediaCollage item={item} />
+          <strong>{item.title}</strong><span className="cc-box-client">{itemClients(item).map(id => names[id] || 'Unknown client').join(', ')}</span>
           <small>{item.isSet ? <><Layers size={13} aria-hidden="true" />Set of {item.attachments.length}</> : kindLabels[item.kind]}{!item.ready && ' · Not ready yet'}</small></button>
         {item.canSchedule && item.ready && <button type="button" className="icon-button" aria-label={'Schedule ' + item.title} title="Schedule" onClick={() => onSchedule(item)}><CalendarPlus size={18} /></button>}
       </li>)}</ul></>

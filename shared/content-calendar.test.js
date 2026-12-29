@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { postingSummary, destinationKey, hasDuplicateDestinations, updatePostingStatus } from './content-calendar.js'
+import { previewType, postingSummary, destinationKey, hasDuplicateDestinations, updatePostingStatus } from './content-calendar.js'
 
 const one = { clientId: 'c1', platform: 'Instagram', status: 'pending' }
 const two = { clientId: 'c1', platform: 'YouTube', status: 'pending' }
@@ -26,3 +26,8 @@ const graphic = { date: '2027-01-15', kind: 'graphic', ready: false, destination
 test('monthly progress counts once per client and requires all its platforms posted', () => { const result = monthlyClientProgress([reuse, graphic, { ...reuse, date: '2027-02-01' }], 'c1', '2027-01', { video: 2, graphic: 1 }); assert.deepEqual(result.video, { target: 2, scheduled: 1, ready: 1, posted: 0, remainingToTarget: 2 }); assert.deepEqual(result.graphic, { target: 1, scheduled: 1, ready: 0, posted: 0, remainingToTarget: 1 }) })
 test('reused content progress is independent for each client', () => { const result = monthlyClientProgress([reuse], 'c2', '2027-01', { video: 2, graphic: 0 }); assert.deepEqual(result.video, { target: 2, scheduled: 1, ready: 1, posted: 1, remainingToTarget: 1 }) })
 test('monthly progress rejects malformed targets and months', () => { assert.throws(() => monthlyClientProgress([], 'c1', '2027-13', { video: 1, graphic: 1 })); assert.throws(() => monthlyClientProgress([], 'c1', '2027-01', { video: -1, graphic: 1 })) })
+
+test('previews are limited to formats a browser can show', () => {
+    assert.deepEqual(['a.JPG', 'reel.final.mp4', 'x.mov', 'b.pdf', 'song.mp3'].map(previewType), ['image', 'video', 'video', 'pdf', 'audio'])
+    for (const name of ['page.html', 'logo.svg', 'design.psd', 'noextension', '']) assert.equal(previewType(name), 'other')
+})

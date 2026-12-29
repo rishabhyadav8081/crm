@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarClock, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { CalendarClock, Check, ChevronLeft, ChevronRight, Copy, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { contentKinds, contentPlatforms, isScriptWriter, isSocialManager, itemClients, postingSummary } from '../../shared/content-calendar.js'
 import { isDriveLink } from '../../shared/drive-links.js'
 import { management } from '../../shared/workspace.js'
 import { ContentCalendarGrid, contentState } from './ContentCalendarGrid.jsx'
-import { BoxEditDialog, ContentBox, DropBox, DropDialog, kindLabels, ScheduleDialog, Thumbnail } from './ContentBox.jsx'
+import { BoxEditDialog, ContentBox, DropBox, DropDialog, kindLabels, ScheduleDialog } from './ContentBox.jsx'
+import { LocalMedia, MediaGallery } from './ContentMedia.jsx'
 import { calendarPath as base, fileProblem, uploadContentFile } from './content-upload.js'
 import { api, Badge, Dialog, Empty, formatDate, formatMonth, MonthPicker, Person, today } from './ui.jsx'
 import './content-calendar.css'
@@ -87,7 +88,7 @@ function ContentForm({ item, date, client, settings, projects, clients, names, s
       {!item && <div className="wide cc-form-files"><strong>Files</strong>
         {settings?.enabled ? <DropBox choose={addFiles} label="Drop videos, graphics or other files here" />
           : settings && <p>Uploads are not connected right now. Save this content, then add a Google Drive link.</p>}
-        {!!files.length && <><ul className="cc-files">{files.map((file, index) => <li key={index}><span>{file.name}</span>
+        {!!files.length && <><ul className="cm-tiles">{files.map((file, index) => <li key={index}><LocalMedia file={file} /><span>{file.name}</span>
           <button type="button" className="icon-button" aria-label={'Remove ' + file.name} onClick={() => setFiles(current => current.filter((_file, position) => position !== index))}><Trash2 size={16} /></button></li>)}</ul>
           <label className="cc-check"><input type="checkbox" checked={readyAfter} onChange={event => setReadyAfter(event.target.checked)} />Ready to post once uploaded, so social media managers can see it</label></>}
       </div>}
@@ -203,24 +204,19 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
   const holders = item.socialManagerIds.map(id => id === user._id ? 'you' : team.find(person => person._id === id)?.name || 'a former team member')
   const claim = claimed => run(() => api(path + '/claim', 'PUT', { version: item.version, claimed }))
   const canChangeFiles = item.canSubmit && !item.ready
-  return <Dialog title={item.title} context={project} status={badgeFor(item)} close={close} busy={busy} className="cc-dialog">
+  return <Dialog title={item.title} context={project} status={badgeFor(item)} close={close} busy={busy} className="cc-dialog cc-detail-dialog">
     <div className="detail-body cc-detail">
       <p>{kindLabels[item.kind]} · {item.date ? formatDate(item.date) : 'In the content box'} · {itemClients(item).map(id => names[id] || 'Unknown client').join(', ')} · Added by {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}</p>
 
-      {item.description && <section><h3>Description</h3><p className="cc-caption">{item.description}</p>
-        <button type="button" className="text-button cc-copy" onClick={() => navigator.clipboard.writeText(item.description).then(() => setCopied(true), () => setError('Could not copy. Select the text instead.'))}><Copy size={15} />{copied ? 'Copied' : 'Copy description'}</button></section>}
-
       <section><h3>{item.isSet ? 'Set of ' + item.attachments.length + ' posts' : 'Files'}{item.isSet && <span>Post these together</span>}</h3>
-        {item.attachments.length ? <ul className="cc-files">{item.attachments.map(file => <li key={file.index + file.name}>
-          <Thumbnail item={item} file={file} />
-          <span>{file.name}</span>
-          {file.link ? <a className="button secondary" href={'/api' + path + '/files/' + file.index} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />Open in Drive</a>
-            : <a className="button secondary" href={'/api' + path + '/files/' + file.index} download><Download size={15} />Download</a>}
-          {canChangeFiles && <button type="button" className="icon-button" disabled={busy} aria-label={'Remove ' + file.name}
-            onClick={() => run(() => api(path + '/files/' + file.index, 'DELETE', { version: item.version }))}><Trash2 size={16} /></button>}
-        </li>)}</ul> : <p>No files yet. Add the finished file, then mark this content ready.</p>}
+        {item.attachments.length ? <MediaGallery item={item} canRemove={canChangeFiles} busy={busy}
+          remove={file => run(() => api(path + '/files/' + file.index, 'DELETE', { version: item.version }))} />
+          : <p>No files yet. Add the finished file, then mark this content ready.</p>}
         {canChangeFiles && <FileUploader item={item} settings={settings} queued={queued} onUploaded={onUploaded} reload={reload} setBusy={setBusy} />}
       </section>
+
+      {item.description && <section><h3>Description</h3><p className="cc-caption">{item.description}</p>
+        <button type="button" className="text-button cc-copy" onClick={() => navigator.clipboard.writeText(item.description).then(() => setCopied(true), () => setError('Could not copy. Select the text instead.'))}><Copy size={15} />{copied ? 'Copied' : 'Copy description'}</button></section>}
 
       {item.canSubmit && <div className="cc-ready-action">
         {item.ready ? <button type="button" className="button secondary" disabled={busy || posted > 0} onClick={() => ready(false)}><RotateCcw size={15} />Move back to preparing</button>
@@ -410,12 +406,12 @@ export function ContentCalendar({ user, team, data: workspace }) {
       <div className="toolbar cc-toolbar">
         <div className="cc-month"><button type="button" className="icon-button" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft size={19} /></button>
           <MonthPicker label="Calendar month" value={month} onChange={setMonth} />
-          <button type="button" className="icon-button" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={19} /></button></div>
+          <button type="button" className="icon-button" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={19} /></button>
+          <button type="button" className="icon-button" aria-label="Refresh calendar" title="Refresh" onClick={refresh}><RefreshCw size={16} /></button></div>
         <label className="cc-filter">Client<select value={client} onChange={event => { setClient(event.target.value); setBoxClient(event.target.value) }}>
           <option value="">All clients</option>{filterClients.map(id => <option key={id} value={id}>{names[id] || 'Unknown client'} ({countFor(id)})</option>)}</select></label>
         <label className="cc-filter">Status<select value={state} onChange={event => setState(event.target.value)}>
           <option value="">All statuses</option>{states.map(([key, label]) => <option key={key} value={key}>{label} ({items.filter(item => contentState(item).key === key).length})</option>)}</select></label>
-        <button type="button" className="button secondary" onClick={refresh}><RefreshCw size={15} />Refresh</button>
       </div>
       {!shown ? !error && <div className="empty" role="status">Loading calendar…</div> : <>
         {!visible.length && <Empty title={shown.items.length ? 'No content matches these filters' : 'Nothing planned for ' + formatMonth(month)}

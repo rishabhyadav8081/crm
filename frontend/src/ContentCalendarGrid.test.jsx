@@ -19,7 +19,7 @@ test('rejects invalid month values', () => {
 })
 
 test('shows clients and how much of an item is posted', () => {
-    const item = { id: 'i1', date: '2026-12-03', title: 'Holiday post', kind: 'graphic', ready: true, destinations: [{ clientId: 'c1', platform: 'Instagram', status: 'posted' }, { clientId: 'c2', platform: 'Facebook', status: 'pending' }] }
+    const item = { id: 'i1', date: '2026-12-03', title: 'Holiday post', kind: 'graphic', ready: true, attachments: [], destinations: [{ clientId: 'c1', platform: 'Instagram', status: 'posted' }, { clientId: 'c2', platform: 'Facebook', status: 'pending' }] }
     const html = renderToStaticMarkup(React.createElement(ContentCalendarGrid, { month: '2026-12', items: [item], clientNames: { c1: 'Alpha', c2: 'Beta' }, onSelect: () => {} }))
     assert.match(html, /Holiday post/)
     assert.match(html, /Alpha/)

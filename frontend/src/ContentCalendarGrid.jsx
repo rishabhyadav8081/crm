@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Clapperboard, FileText, Image, Layers, Plus } from 'lucide-react'
 import { postingSummary } from '../../shared/content-calendar.js'
+import { MediaCollage } from './ContentMedia.jsx'
 import './content-calendar-grid.css'
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -33,6 +34,7 @@ function Card({ item, clientNames, onSelect, startDrag, endDrag }) {
   const names = [...new Set(item.destinations.map(value => clientNames[value.clientId] || 'Unknown client'))]
   return <button type="button" className={'cc-item cc-' + state.key} onClick={() => onSelect(item)}
     draggable={Boolean(startDrag && item.canSchedule && !item.locked)} onDragStart={event => startDrag(event, item)} onDragEnd={endDrag}>
+    <MediaCollage item={item} compact />
     <span className="cc-title"><Icon size={14} aria-hidden="true" />{item.title}</span>
     {item.isSet && <span className="cc-set"><Layers size={12} aria-hidden="true" />Set of {item.attachments.length}</span>}
     <span className="cc-clients">{names.join(', ')}</span>

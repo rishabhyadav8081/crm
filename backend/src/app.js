@@ -26,7 +26,8 @@ if (production && !process.env.APP_ORIGIN?.startsWith('https://')) {
 }
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1)
 app.disable('x-powered-by')
-app.use(helmet())
+// blob: lets people preview files on their own device before uploading them.
+app.use(helmet({ contentSecurityPolicy: { directives: { imgSrc: ["'self'", 'data:', 'blob:'], mediaSrc: ["'self'", 'blob:'] } } }))
 app.patch('/api/me', express.json({ limit: '300kb' }))
 app.patch('/api/records/projects/:id', express.json({ limit: '800kb' }))
 app.post(['/api/records/projects', '/api/workflow-templates'], express.json({ limit: '800kb' }))

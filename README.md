@@ -40,6 +40,8 @@ Editors, designers and shoot staff select **Drop content** in the **Content box*
 - **Set of posts:** all files stay in one item that is scheduled, moved and marked as posted together.
 - **Single posts:** each file becomes its own item with its own title and date.
 
+Images, videos, audio and PDFs can be viewed or played in the CRM. A set is shown as a grid. Formats a browser cannot open use Drive's thumbnail when there is one.
+
 Uploaded content is ready immediately. Files go to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access.
 
 ### Schedule and post
