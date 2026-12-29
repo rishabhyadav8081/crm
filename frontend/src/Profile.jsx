@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Eye, EyeOff, ImagePlus, LockKeyhole, LogOut } from 'lucide-react'
-import { roleLabel, specialties } from '../../shared/workspace.js'
+import { ChevronRight, Eye, EyeOff, ImagePlus, LockKeyhole, LogOut } from 'lucide-react'
+import { roleLabel, specialtyLabel } from '../../shared/workspace.js'
 import { api, Avatar, Dialog } from './ui.jsx'
 
 async function preparePhoto(file) {
@@ -144,11 +144,9 @@ export function Profile({ user, close, saved, onLogout }) {
         </section>
         <div className="form-grid profile-fields">
           <label>Full name<input name="name" autoComplete="name" required minLength={2} maxLength={80} defaultValue={user.name} /></label>
-          <label>Specialty<span className="profile-input-icon">
-            <select name="specialty" defaultValue={specialties.includes(user.specialty) ? user.specialty : 'Other'}>
-              {specialties.map(item => <option key={item}>{item}</option>)}
-            </select><ChevronDown size={16} aria-hidden="true" />
-          </span></label>
+          <label>Job title<span className="profile-input-icon">
+            <input value={specialtyLabel(user.specialty)} readOnly /><LockKeyhole size={14} aria-hidden="true" />
+          </span><small>Managed by your admin</small></label>
           <label>Work email<span className="profile-input-icon">
             <input type="email" value={user.email || ''} readOnly /><LockKeyhole size={14} aria-hidden="true" />
           </span></label>

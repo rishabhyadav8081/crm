@@ -2,7 +2,9 @@ export const roles = ['admin', 'manager', 'staff', 'account_manager']
 export const roleLabel = role => ({ admin: 'Admin', manager: 'Manager', staff: 'Staff', account_manager: 'Account Manager' })[role]
 export const management = user => user.role === 'admin' || user.role === 'manager'
 export const accountsAccess = user => user.role === 'admin' || user.role === 'account_manager'
-export const specialties = ['Camera', 'Editor', 'Designer', 'Developer', 'Social Media Manager', 'Other']
+export const adminDecidesSpecialty = 'Let admin decide'
+export const specialties = ['Camera', 'Editor', 'Designer', 'Developer', 'Social Media Manager', adminDecidesSpecialty]
+export const specialtyLabel = value => !value || value === 'Other' ? adminDecidesSpecialty : value
 export const stages = ['Production', 'Editing', 'Manager review', 'Complete']
 export const assignments = ['producer', 'editor', 'reviewer']
 export const sections = {

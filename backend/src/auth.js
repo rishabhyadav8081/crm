@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import nodemailer from 'nodemailer'
 import { z } from 'zod'
-import { specialties } from '../../shared/workspace.js'
+import { specialties, specialtyLabel } from '../../shared/workspace.js'
 import { Session, User } from './db.js'
 import { administrator, management, must } from './access.js'
 
@@ -20,7 +20,9 @@ const credentials = z.object({
   email: z.email().max(254).transform(email => email.toLowerCase()),
   password: passwordInput
 })
-const publicPerson = ({ _id, name, specialty, avatarVersion }) => ({ _id, name, specialty, avatarVersion })
+const publicPerson = ({ _id, name, specialty, avatarVersion }) => ({ _id, name, specialty: specialtyLabel(specialty), avatarVersion })
+const editableRole = z.enum(['manager', 'staff', 'account_manager'])
+const customSpecialty = z.string().trim().min(1).max(80).transform(specialtyLabel)
 const safeUser = user => ({
   ...publicPerson(user), email: user.email, role: user.role, active: user.active,
   phone: user.phone, bio: user.bio
@@ -41,7 +43,7 @@ async function startSession(res, user, status = 200) {
 export function mountAuth(app) {
   app.post('/api/register', authLimit, async (req, res) => {
     const data = credentials.extend({
-      name: z.string().trim().min(2).max(80), specialty: z.enum(specialties)
+      name: z.string().trim().min(2).max(80), specialty: z.enum([...specialties, 'Other']).transform(specialtyLabel)
     }).parse(req.body)
     const user = await User.create({ ...data, role: 'staff', active: true, password: await bcrypt.hash(data.password, 12) })
     if (smtp) {
@@ -77,7 +79,6 @@ export function mountAuth(app) {
   app.patch('/api/me', async (req, res) => {
     const { avatar, ...changes } = z.object({
       name: z.string().trim().min(2).max(80),
-      specialty: z.enum(specialties),
       phone: z.string().trim().max(30),
       bio: z.string().trim().max(500),
       avatar: z.string().max(275000).regex(/^(?:[A-Za-z0-9+/]+={0,2})?$/).optional()
@@ -127,10 +128,33 @@ export function mountAuth(app) {
     const users = await User.find(filter).sort({ name: 1 })
     res.json(users.map(user => management(req.user) ? safeUser(user) : publicPerson(user)))
   })
+  app.post('/api/team', authLimit, async (req, res) => {
+    must(administrator(req.user), 403, 'Administrator access is required.')
+    const data = credentials.extend({
+      name: z.string().trim().min(2).max(80),
+      password: passwordInput.refine(value => value.length >= 8, 'Use at least 8 characters.'),
+      role: editableRole,
+      specialty: customSpecialty,
+      active: z.boolean().default(true)
+    }).parse(req.body)
+    let user
+    try {
+      user = await User.create({ ...data, password: await bcrypt.hash(data.password, 12) })
+    } catch (error) {
+      if (error.code === 11000) {
+        must(false, 409, error.keyPattern?.role
+          ? 'Only one Account Manager is allowed. Change the current Account Manager’s role first.'
+          : 'An account with this email already exists.')
+      }
+      throw error
+    }
+    // Creating an employee must never replace the administrator's session.
+    res.status(201).json(safeUser(user))
+  })
   app.patch('/api/team/:id', async (req, res) => {
     must(administrator(req.user), 403, 'Administrator access is required.')
     const userId = id.parse(req.params.id)
-    const changes = z.object({ role: z.enum(['manager', 'staff', 'account_manager']), active: z.boolean() }).parse(req.body)
+    const changes = z.object({ role: editableRole, active: z.boolean(), specialty: customSpecialty.optional() }).parse(req.body)
     const filter = { _id: userId, deletedAt: null, role: changes.role === 'account_manager'
       ? { $in: ['staff', 'account_manager'] } : { $ne: 'admin' } }
     let user

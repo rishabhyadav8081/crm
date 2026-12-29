@@ -1,7 +1,7 @@
 import { management, accountsAccess } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useState } from 'react'
-import { ArrowUpRight, Download, Pencil, Plus, Search, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Download, Pencil, Plus, Search, RefreshCw, ClipboardCheck, Play, CheckCircle2 } from 'lucide-react'
 import { assignments, billBalance, billPaid, billStatus, contributorSubmitted, currentHandoff, paymentMethods, projectOwner, projectStepState, sections, stages, substageKey } from '../../shared/workspace.js'
 import { amount, api, Badge, dateKey, Dialog, Empty, formatDate, formatMonth, MoneyInput, MonthPicker, nameOf, Person, paise, sum, titleOf, today, latestFirst, RowNumber } from './ui.jsx'
 
@@ -369,10 +369,18 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
       </li>)}</ul>
       {isOwner && pending > 0 && <p>Waiting for all substages to be submitted before this stage can be passed on.</p>}
     </section>}
-    {(isOwner || myAssignments.length > 0) && <section className="panel project-assignment">
-      <div className="project-assignment-head"><div><h2>{myContribution ? myContribution.title || 'Your assignment' : myAssignments.length > 0 && !isOwner ? 'Your substages are complete' : stepState === 'Assigned' ? 'Assigned to you' : 'You’re working on this step'}</h2><p>{record.status}</p></div>
-        {isOwner && stepState === 'Assigned' && <button type="button" className="button primary" disabled={working}
-          onClick={() => advance({ startWork: true, version: record.updatedAt })}>Start working</button>}
+    {(isOwner || myAssignments.length > 0) && <section className={'panel project-assignment personal-assignment' + (!isOwner && !myContribution ? ' assignment-finished' : '')}>
+      <div className="project-assignment-head">
+        <div className="assignment-title-group">
+          <span className="assignment-icon" aria-hidden="true">{!isOwner && !myContribution ? <CheckCircle2 size={24} /> : <ClipboardCheck size={24} />}</span>
+          <div><span className="assignment-kicker">{!isOwner && !myContribution ? 'Your substages are complete' : 'Assigned to you'}</span>
+            <h2>{myContribution?.title || record.status}</h2>
+            {myContribution?.title && myContribution.title !== record.status && <p>{record.status}</p>}
+            <Badge status={!isOwner ? (myContribution ? 'Assigned' : 'Completed') : stepState} />
+          </div>
+        </div>
+        {isOwner && stepState === 'Assigned' && <button type="button" className="button primary assignment-start" disabled={working}
+          onClick={() => advance({ startWork: true, version: record.updatedAt })}><Play size={16} fill="currentColor" />Start working</button>}
       </div>
       {myPending.length > 1 && <label className="substage-picker">Your substage
         <select value={substageKey(myContribution)} onChange={event => setSelectedSubstage(event.target.value)}>
@@ -381,6 +389,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
       </label>}
       {(myContribution?.instructions || (isOwner && activeStage?.instructions)) && <p className="stage-instructions">{myContribution?.instructions || activeStage.instructions}</p>}
       {assignment && <div className="project-assignment-message">
+        <span className="assignment-message-label">Handoff from</span>
         <Person team={team} id={assignment.actorId} fallback={assignment.actor} />
         {assignment.note && <p>{assignment.note}</p>}
         {assignment.voiceKey && voiceMessage(assignment)}

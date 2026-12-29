@@ -3,7 +3,7 @@ import { allocationLineAmount, resourceAllocations } from '../../shared/campaign
 import { CampaignLinkFields } from './CampaignLinkFields.jsx'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { ArrowUpRight, Eye, EyeOff, X } from 'lucide-react'
-import { sections, specialties } from '../../shared/workspace.js'
+import { sections, specialties, adminDecidesSpecialty } from '../../shared/workspace.js'
 
 export async function api(path, method = 'GET', body = {}) {
   let response
@@ -292,7 +292,7 @@ export function Auth({ onLogin }) {
             </button>
           </div>
         </div>
-        {joining && <label>Specialty<select name="specialty">{specialties.map(value => <option key={value}>{value}</option>)}</select></label>}
+        {joining && <label>Specialty<select name="specialty" defaultValue={adminDecidesSpecialty}>{specialties.map(value => <option key={value}>{value}</option>)}</select></label>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button primary" disabled={working}>{working ? 'Please wait…' : joining ? 'Create account' : 'Sign in'}<ArrowUpRight size={17} /></button>
         <button type="button" className="text-button" onClick={() => { setJoining(!joining); setShowPassword(false); setError('') }}>{joining ? 'Back to sign in' : 'New here? Create an account'}</button>

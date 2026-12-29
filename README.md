@@ -15,6 +15,12 @@ Open [http://localhost:5173](http://localhost:5173). Vite proxies API, photo and
 
 If an older CRM process already occupies port 3000, stop it once with Ctrl+C in its original terminal before starting the new backend in watch mode. For production, `NODE_ENV=production npm start` keeps the combined frontend and API deployment using the configured HTTPS origin.
 
+## Passwords and account settings
+
+Click your name or avatar to open My profile. All roles, including Admin, can change their own password after confirming their current password. New passwords must be at least 8 characters and at most 72 UTF-8 bytes. The password is hashed and stored in Atlas; other sessions are revoked and the current session stays active. Log out from My profile and confirm the action.
+
+`ADMIN_PASSWORD` and `ADMIN_EMAIL` are used for initial admin bootstrapping. Once the administrator exists, restarting the application does not replace their database password with the environment password. Keep the bootstrap settings private.
+
 ## Existing records stored on the Mac
 
 Stop the old CRM before running `npm run connect:atlas`. This one-time command copies and verifies existing local records before starting the Atlas-backed CRM. Record IDs are preserved, conflicts stop the copy, and sessions are excluded. Afterward, use `npm start` for normal operation and sign in again.

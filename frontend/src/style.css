@@ -1035,3 +1035,36 @@ dialog > .form-grid .dialog-actions { padding-top: 12px; border-top: 1px solid #
 .profile-success { margin-top: 14px; padding: 10px 12px; border-radius: 8px; color: #236345; background: #eaf7ef; font-size: .88rem; }
 .button.account-danger { background: #a52d27; color: white; }
 .button.account-danger:hover { background: #84231e; }
+
+/* Make the current assignment immediately distinguishable from the project brief. */
+.personal-assignment { border: 1px solid #e8b89e; border-inline-start: 5px solid #b55325; background: #fff8f1; box-shadow: 0 4px 16px #a4441610; padding: 20px; }
+.assignment-title-group { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.assignment-title-group > div { display: grid; gap: 5px; min-width: 0; }
+.assignment-icon { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 12px; background: #f8e1d2; color: #a44218; }
+.assignment-kicker { color: #91441e; font-weight: 700; font-size: .77rem; }
+.personal-assignment .assignment-title-group h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
+.assignment-title-group .badge { justify-self: start; }
+.assignment-start { align-self: center; }
+.personal-assignment .project-assignment-message { display: grid; justify-items: start; gap: 5px; margin-top: 15px; padding: 12px; background: #fff; border: 1px solid #f0e0d4; border-radius: 9px; }
+.assignment-message-label { font-size: .72rem; color: #6b574e; font-weight: 650; }
+.personal-assignment .project-assignment-message p { margin: 0; overflow-wrap: anywhere; }
+.personal-assignment .handoff-attachments { max-width: 100%; }
+.personal-assignment.assignment-finished { background: #f6faf5; border-color: #c6dfc7; border-inline-start-color: #467d50; }
+.assignment-finished .assignment-icon { background: #e1f0e1; color: #467d50; }
+.assignment-finished .assignment-kicker { color: #467d50; }
+.team-row > .team-member-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: flex-end; flex: 0 1 auto; }
+.team-role-label { font-size: .84rem; font-weight: 650; color: #655750; }
+.team-specialty { display: inline-block; margin-top: 4px; font-size: .77rem; font-weight: 650; color: #6d5144; overflow-wrap: anywhere; }
+.team-specialty.pending { color: #8e4a20; background: #fff0d9; padding: 3px 7px; border-radius: 5px; }
+.team-notice { color: #39734a; font-size: .85rem; }
+.team-member-dialog { width: min(480px, calc(100% - 24px)); }
+.team-password-field { display: flex; align-items: center; position: relative; min-width: 0; }
+.team-password-field input { width: 100%; padding-right: 40px; }
+.team-password-field button { position: absolute; right: 4px; }
+@media (max-width: 600px) {
+  .personal-assignment { padding: 14px; }
+  .assignment-icon { width: 40px; height: 40px; }
+  .personal-assignment .assignment-title-group h2 { font-size: 1.18rem; }
+  .assignment-start { width: 100%; justify-content: center; }
+  .team-row > .team-member-controls { grid-column: 2; justify-content: flex-start; width: 100%; gap: 8px; }
+}
