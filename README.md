@@ -31,6 +31,14 @@ Stop the old CRM before running `npm run connect:atlas`. This one-time command c
 - `backend/` contains the API, MongoDB models and private `.env`.
 - `shared/` contains workflow stages, roles and record definitions.
 
+## Content calendar
+
+Open **Content calendar** to plan content by date, client and platform. Managers and staff assigned to a project can plan content and add files. Files upload to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access. Mark an item ready once its file is attached.
+
+Managers assign staff whose job title contains "Social Media" or "SMM". They see an item once it is ready, and mark each platform as posted after posting it manually. The CRM does not publish to social media. Filter by a client to set its monthly video and graphic targets.
+
+Staff cannot see an item that also includes a client whose projects they do not work on. Plan a separate item for each client when different staff supply the files.
+
 ## Google Drive handoff files
 
 On a project you currently own, open **Submit your step → Handoff files**. Attach an existing Google Drive file or folder with a descriptive name, or choose or drop multiple files to start uploading automatically when Drive is configured. Write the handoff note and pass the step. The next owner sees the links in the project and receives an in-app notice while the CRM is open. The links stay in the project's activity history.

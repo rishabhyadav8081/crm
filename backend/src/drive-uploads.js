@@ -7,12 +7,12 @@ import { records } from './db.js'
 
 const chunkSize = 4 * 1024 * 1024
 const id = z.string().regex(/^[a-f\d]{24}$/)
-const uploadDetails = z.object({
+export const driveFile = z.object({
   name: z.string().trim().min(1).max(255),
   size: z.number().int().nonnegative(),
-  type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/).max(100),
-  version: z.iso.datetime()
+  type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/).max(100)
 })
+const uploadDetails = driveFile.extend({ version: z.iso.datetime() })
 const sessions = new Map()
 let token
 let tokenRequest
@@ -62,71 +62,67 @@ async function checkOwner(projectId, user, version) {
   return project
 }
 
-export function mountDriveUploads(app) {
-  const path = '/api/projects/:id/drive-uploads'
-  app.get('/api/handoff-drive', (_req, res) => {
-    const { enabled, folderId } = settings()
-    res.json({ enabled, folderUrl: /^[\w-]+$/.test(folderId || '') ? 'https://drive.google.com/drive/folders/' + folderId : null,
-      chunkSize })
-  })
-  app.post(path, async (req, res) => {
-    const config = settings()
-    must(config.enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
-    const file = uploadDetails.parse(req.body)
-    const project = await checkOwner(req.params.id, req.user, file.version)
-    for (const [key, session] of sessions) if (session.expires < Date.now() && !session.busy) sessions.delete(key)
-    must(sessions.size < 100, 429, 'The Drive upload queue is full. Try again later.')
-    const key = randomUUID()
-    const name = driveUploadName(project, file.name, key)
-    const session = { file, project: req.params.id, owner: req.user.id, expires: Date.now() + 86_400_000, offset: 0, busy: true }
-    sessions.set(key, session)
-    try {
-      const accessToken = await googleToken(config)
-      // A zero-byte file has no chunks. Create it with metadata only.
-      if (file.size === 0) {
-        const response = await driveRequest('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
-          method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, parents: [config.folderId], mimeType: file.type })
-        })
-        must(response.ok, 503, 'Drive could not create the empty file.')
-        const saved = await response.json()
-        must(/^[\w-]+$/.test(saved.id || ''), 503, 'Drive did not confirm the saved file.')
-        sessions.delete(key)
-        return res.status(201).json({ attachment: { name, url: 'https://drive.google.com/file/d/' + saved.id + '/view' } })
-      }
-      const response = await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json',
-          'X-Upload-Content-Type': file.type, 'X-Upload-Content-Length': String(file.size) },
-        body: JSON.stringify({ name, parents: [config.folderId] })
+const driveView = fileId => 'https://drive.google.com/file/d/' + fileId + '/view'
+
+// A session is bound to one person and one target, so its key cannot be used elsewhere.
+export async function beginDriveUpload({ file, target, owner, nameFor }) {
+  const config = settings()
+  must(config.enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
+  for (const [key, session] of sessions) if (session.expires < Date.now() && !session.busy) sessions.delete(key)
+  must(sessions.size < 100, 429, 'The Drive upload queue is full. Try again later.')
+  const key = randomUUID()
+  const name = nameFor(key)
+  const session = { file, target, owner, name, expires: Date.now() + 86_400_000, offset: 0, busy: true }
+  sessions.set(key, session)
+  try {
+    const accessToken = await googleToken(config)
+    // A zero-byte file has no chunks. Create it with metadata only.
+    if (file.size === 0) {
+      const response = await driveRequest('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, parents: [config.folderId], mimeType: file.type })
       })
-      const location = response.headers.get('location') || ''
-      must(response.ok && location.startsWith('https://www.googleapis.com/upload/drive/v3/files?'),
-        503, 'Drive could not start the upload. Ask your admin to check the folder and its permissions.')
-      session.url = location
-      session.name = name
-      res.status(201).json({ key })
-    } catch (error) {
+      must(response.ok, 503, 'Drive could not create the empty file.')
+      const saved = await response.json()
+      must(/^[\w-]+$/.test(saved.id || ''), 503, 'Drive did not confirm the saved file.')
       sessions.delete(key)
-      throw error
-    } finally { session.busy = false }
-  })
-  app.put(path + '/:key', express.raw({ type: 'application/octet-stream', limit: chunkSize }), async (req, res) => {
-    const key = z.uuid().parse(req.params.key)
-    const session = sessions.get(key)
-    must(session && session.owner === req.user.id && session.project === req.params.id && session.expires >= Date.now(),
-      404, 'This upload session is unavailable. Remove the file and select it again.')
-    must(!session.busy, 409, 'An upload request is already in progress. Retry in a moment.')
-    must(Buffer.isBuffer(req.body), 415, 'Send a binary upload chunk.')
-    const { file } = session
-    const probe = req.body.length === 0
-    const start = Number(req.get('X-Upload-Offset'))
-    must(probe || (Number.isSafeInteger(start) && start >= 0 && start < file.size
-      && req.body.length === Math.min(chunkSize, file.size - start)), 422, 'Invalid upload chunk.')
-    session.busy = true
-    try {
-      await checkOwner(req.params.id, req.user, file.version)
-      if (session.result) return res.json(session.result)
-      if (!probe && start !== session.offset) return res.json({ offset: session.offset })
+      return { saved: { name, fileId: saved.id, url: driveView(saved.id) } }
+    }
+    const response = await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json',
+        'X-Upload-Content-Type': file.type, 'X-Upload-Content-Length': String(file.size) },
+      body: JSON.stringify({ name, parents: [config.folderId] })
+    })
+    const location = response.headers.get('location') || ''
+    must(response.ok && location.startsWith('https://www.googleapis.com/upload/drive/v3/files?'),
+      503, 'Drive could not start the upload. Ask your admin to check the folder and its permissions.')
+    session.url = location
+    return { key }
+  } catch (error) {
+    sessions.delete(key)
+    throw error
+  } finally { session.busy = false }
+}
+
+// authorize runs before every chunk. finish receives the file that Drive confirmed.
+export async function continueDriveUpload(req, { target, authorize, finish }) {
+  const key = z.uuid().parse(req.params.key)
+  const session = sessions.get(key)
+  must(session && session.owner === req.user.id && session.target === target && session.expires >= Date.now(),
+    404, 'This upload session is unavailable. Remove the file and select it again.')
+  must(!session.busy, 409, 'An upload request is already in progress. Retry in a moment.')
+  must(Buffer.isBuffer(req.body), 415, 'Send a binary upload chunk.')
+  const { file } = session
+  const probe = req.body.length === 0
+  const start = Number(req.get('X-Upload-Offset'))
+  must(probe || (Number.isSafeInteger(start) && start >= 0 && start < file.size
+    && req.body.length === Math.min(chunkSize, file.size - start)), 422, 'Invalid upload chunk.')
+  session.busy = true
+  try {
+    await authorize(file, session)
+    if (session.result) return session.result
+    if (!session.saved) {
+      if (!probe && start !== session.offset) return { offset: session.offset }
       const response = await driveRequest(session.url, { method: 'PUT', headers: {
         'Content-Type': file.type, 'Content-Length': String(req.body.length),
         'Content-Range': probe ? 'bytes */' + file.size : 'bytes ' + start + '-' + (start + req.body.length - 1) + '/' + file.size
@@ -134,17 +130,55 @@ export function mountDriveUploads(app) {
       if (response.status === 308) {
         const range = response.headers.get('range')
         session.offset = range ? Number(range.split('-').at(-1)) + 1 : 0
-        return res.json({ offset: session.offset })
+        return { offset: session.offset }
       }
-      if (response.status === 404 || response.status === 410) sessions.delete(key)
-      must(response.ok, response.status === 404 || response.status === 410 ? 404 : 503,
-        response.status === 404 || response.status === 410
-          ? 'The Drive upload expired. Remove the file and select it again.' : 'Drive did not accept the upload chunk. Retry the upload.')
+      const expired = response.status === 404 || response.status === 410
+      if (expired) sessions.delete(key)
+      must(response.ok, expired ? 404 : 503, expired
+        ? 'The Drive upload expired. Remove the file and select it again.' : 'Drive did not accept the upload chunk. Retry the upload.')
       const saved = await response.json()
       must(/^[\w-]+$/.test(saved.id || ''), 503, 'Drive did not confirm the saved file.')
-      session.result = { attachment: { name: session.name, url: 'https://drive.google.com/file/d/' + saved.id + '/view' } }
-      session.expires = Date.now() + 15 * 60_000
-      return res.json(session.result)
-    } finally { session.busy = false }
+      session.saved = { name: session.name, fileId: saved.id, url: driveView(saved.id) }
+    }
+    session.result = await finish(session.saved)
+    session.expires = Date.now() + 15 * 60_000
+    return session.result
+  } finally { session.busy = false }
+}
+
+export async function openDriveFile(fileId, range, signal) {
+  const config = settings()
+  must(config.enabled, 503, 'Google Drive is not connected. Ask your admin to check the Drive connection.')
+  const accessToken = await googleToken(config)
+  const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media&supportsAllDrives=true', {
+    headers: { Authorization: 'Bearer ' + accessToken, ...(range ? { Range: range } : {}) }, redirect: 'manual', signal
+  }).catch(() => null)
+  must(response, 503, 'Google Drive did not respond. Try the download again.')
+  must(response.status !== 404, 404, 'This file is no longer in Google Drive.')
+  must(response.ok && response.body, 503, 'Google Drive could not provide this file. Try again shortly.')
+  return response
+}
+
+export const driveChunk = express.raw({ type: 'application/octet-stream', limit: chunkSize })
+
+export function mountDriveUploads(app) {
+  const path = '/api/projects/:id/drive-uploads'
+  app.get('/api/handoff-drive', (_req, res) => {
+    const { enabled, folderId } = settings()
+    res.json({ enabled, folderUrl: /^[\w-]+$/.test(folderId || '') ? 'https://drive.google.com/drive/folders/' + folderId : null,
+      chunkSize })
+  })
+  const attached = ({ name, url }) => ({ attachment: { name, url } })
+  app.post(path, async (req, res) => {
+    must(settings().enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
+    const file = uploadDetails.parse(req.body)
+    const project = await checkOwner(req.params.id, req.user, file.version)
+    const started = await beginDriveUpload({ file, target: 'project:' + req.params.id, owner: req.user.id,
+      nameFor: key => driveUploadName(project, file.name, key) })
+    res.status(201).json(started.saved ? attached(started.saved) : started)
+  })
+  app.put(path + '/:key', driveChunk, async (req, res) => {
+    res.json(await continueDriveUpload(req, { target: 'project:' + req.params.id,
+      authorize: file => checkOwner(req.params.id, req.user, file.version), finish: async saved => attached(saved) }))
   })
 }

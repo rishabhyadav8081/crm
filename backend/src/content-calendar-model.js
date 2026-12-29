@@ -5,7 +5,7 @@ import { hasDuplicateDestinations } from '../../shared/content-calendar.js'
 const { Schema } = mongoose
 const id = () => ({ type: String, required: true, match: /^[a-f\d]{24}$/ })
 const day = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00.000Z')) && new Date(value + 'T00:00:00.000Z').toISOString().slice(0, 10) === value
-const attachment = new Schema({ name: { type: String, required: true, trim: true, maxlength: 255 }, url: { type: String, required: true, validate: isDriveLink } }, { _id: false })
+const attachment = new Schema({ name: { type: String, required: true, trim: true, maxlength: 255 }, url: { type: String, required: true, validate: isDriveLink }, fileId: { type: String, match: /^[\w-]+$/ }, uploadedBy: String, uploadedAt: Date }, { _id: false })
 const change = new Schema({ status: { type: String, enum: ['pending', 'posted'], required: true }, actorId: id(), at: { type: Date, required: true } }, { _id: false })
 const destination = new Schema({ clientId: id(), platform: { type: String, required: true, trim: true, maxlength: 80 }, status: { type: String, enum: ['pending', 'posted'], default: 'pending' }, history: { type: [change], default: [] } }, { _id: false })
 

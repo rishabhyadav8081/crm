@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlarmClock, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, FolderKanban, LayoutDashboard, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
+import { AlarmClock, CalendarDays, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, FolderKanban, LayoutDashboard, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
 import { accountsAccess, management, roleLabel, assignments, sections } from '../../shared/workspace.js'
 import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
 import { ProjectMonitor } from './ProjectMonitor.jsx'
@@ -16,15 +16,16 @@ import { Tasks } from './Tasks.jsx'
 import { Accounts } from './Accounts.jsx'
 import { AccountsAnalytics } from './AccountsAnalytics.jsx'
 import { Campaigns } from './Campaigns.jsx'
+import { ContentCalendar } from './ContentCalendar.jsx'
 import { useHandoffNotices } from './useHandoffNotices.js'
 import './style.css'
 
 const navigation = [
-  ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['tasks', ClipboardList], ['alerts', AlarmClock], ['clients', Building2], ['team', UsersRound]]],
+  ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['calendar', CalendarDays], ['tasks', ClipboardList], ['alerts', AlarmClock], ['clients', Building2], ['team', UsersRound]]],
   ['Operations', [['purchases', ClipboardList]]],
   ['Accounts', [['accounts', LayoutDashboard], ['accounts-analytics', ChartNoAxesCombined], ['campaigns', FolderKanban], ['vendors', Store], ['bills', ReceiptText], ['expenses', Wallet]]]
 ]
-const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', alerts: 'Red Alerts', tasks: 'Tasks' }
+const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
 const label = (page, user) => page === 'active' && user.role === 'admin' ? 'Project monitor' : sections[page]?.label || labels[page]
 const currentPage = () => location.hash.slice(1) || 'active'
 
@@ -44,7 +45,7 @@ function Workspace({ user, onLogout, onProfile }) {
   const unreadAlerts = alerts.filter(alert => isUnread(alert, user)).length
   const groups = navigation.filter(([name]) => name !== 'Accounts' || accountsAccess(user))
     .map(([name, items]) => [name, name === 'Workspace' && !management(user)
-      ? items.filter(([value]) => !['clients', 'overview'].includes(value)) : items])
+      ? items.filter(([value]) => !['clients', 'overview', ...(user.role === 'account_manager' ? ['calendar'] : [])].includes(value)) : items])
   const [section, routeId, routeMode] = page.split('/')
   const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : 'active'
   const project = selected === 'projects' && routeId ? workspace?.projects.find(item => item._id === routeId) : null
@@ -148,6 +149,7 @@ function Workspace({ user, onLogout, onProfile }) {
             : <ActiveWork projects={workspace.projects} user={user} go={go} reload={load} />
           : selected === 'overview'
           ? <Overview data={workspace} team={team} user={user} go={go} open={open} add={add} unreadAlerts={unreadAlerts} />
+          : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} go={go} />
           : selected === 'tasks' ? <Tasks key={page} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')

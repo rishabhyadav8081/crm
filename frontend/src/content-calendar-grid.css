@@ -1,18 +1,36 @@
-.cc-grid-scroll { overflow-x: auto; border: 1px solid #dbe3ee; border-radius: 12px; background: #fff; }
-.cc-grid { width: 100%; min-width: 770px; border-collapse: collapse; table-layout: fixed; color: #172336; }
-.cc-grid caption { padding: 16px; text-align: left; font-size: 1.15rem; font-weight: 700; }
-.cc-grid th { padding: 10px; text-align: left; font-size: .8rem; color: #52647a; background: #f5f8fc; border-top: 1px solid #dbe3ee; border-bottom: 1px solid #dbe3ee; }
-.cc-grid td { height: 110px; padding: 8px; vertical-align: top; border-right: 1px solid #e2e9f2; border-bottom: 1px solid #e2e9f2; }
+.cc-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cc-grid th { padding: 9px 10px; text-align: left; font-size: .76rem; font-weight: 700; color: #706260; background: #fcf9f6; border-bottom: 1px solid #eae2dc; }
+.cc-grid td { height: 118px; padding: 7px; vertical-align: top; border-right: 1px solid #efe8e4; border-bottom: 1px solid #efe8e4; }
 .cc-grid td:last-child { border-right: 0; }
 .cc-grid tr:last-child td { border-bottom: 0; }
-.cc-grid .cc-empty { background: #f8fafc; }
-.cc-day-number { font-weight: 700; font-size: .84rem; margin-bottom: 8px; }
-.cc-items { display: grid; gap: 6px; }
-.cc-item { display: grid; gap: 4px; width: 100%; min-width: 0; padding: 8px; text-align: left; font: inherit; color: #172336; background: #eef5ff; border: 1px solid #ccdff8; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
-.cc-item:focus-visible { outline: 3px solid #2864c5; outline-offset: 2px; }
-.cc-item:disabled { cursor: default; opacity: 1; }
-.cc-title { font-size: .85rem; font-weight: 700; }
-.cc-meta { font-size: .75rem; color: #425b78; text-transform: capitalize; }
-.cc-destination { display: grid; gap: 2px; padding-top: 4px; border-top: 1px solid #cfdded; font-size: .72rem; }
-.cc-posted { color: #16613d; font-weight: 700; }
-.cc-remaining { color: #854b09; font-weight: 700; }
+.cc-blank { background: #fcf9f6; }
+.cc-day-head { display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-bottom: 4px; }
+.cc-day-number { display: grid; place-items: center; min-width: 25px; height: 25px; border-radius: 50%; font-size: .84rem; font-weight: 650; }
+.cc-today .cc-day-number { background: var(--color-brand-700); color: #fff; }
+.cc-day-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cc-add { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: #8a6a5f; opacity: .45; }
+.cc-day:hover .cc-add, .cc-add:hover, .cc-add:focus-visible { opacity: 1; background: #f8ece4; }
+.cc-items { display: grid; gap: 5px; }
+.cc-item { display: grid; gap: 1px; width: 100%; min-width: 0; padding: 6px 8px; text-align: left; border-radius: 7px; background: var(--cc-tint); color: #342321; }
+.cc-item:hover { box-shadow: inset 0 0 0 1px var(--cc-ink); }
+.cc-planned { --cc-tint: #f3efec; --cc-ink: #6b5a55; }
+.cc-ready { --cc-tint: #fdeee2; --cc-ink: #a03f14; }
+.cc-partial { --cc-tint: #e8f0fb; --cc-ink: #2a5796; }
+.cc-posted { --cc-tint: #e6f4ea; --cc-ink: #1f6a3a; }
+.cc-title { display: flex; gap: 5px; align-items: flex-start; font-size: .82rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.cc-title svg { flex: none; margin-top: 1px; color: var(--cc-ink); }
+.cc-clients { font-size: .74rem; color: #665753; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-state { font-size: .74rem; font-weight: 700; color: var(--cc-ink); }
+
+/* On small screens the month becomes a list of the days that have content. */
+@media (max-width: 760px) {
+  .cc-grid, .cc-grid tbody, .cc-grid tr, .cc-day { display: block; }
+  .cc-grid thead, .cc-blank, .cc-free { display: none; }
+  .cc-grid td.cc-day { height: auto; padding: 12px; border-right: 0; border-bottom: 1px solid #efe8e4; }
+  .cc-day-number { display: none; }
+  .cc-day-name { position: static; width: auto; height: auto; clip-path: none; font-size: .88rem; font-weight: 700; }
+  .cc-add { width: 38px; height: 38px; opacity: 1; }
+  .cc-item { padding: 10px 12px; }
+  .cc-title { font-size: .93rem; }
+  .cc-clients, .cc-state { font-size: .82rem; }
+}

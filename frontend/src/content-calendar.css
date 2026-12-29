@@ -1,0 +1,43 @@
+.cc-panel { overflow: hidden; }
+.cc-toolbar { flex-wrap: wrap; }
+.cc-month { display: flex; align-items: center; gap: 4px; margin-right: auto; }
+.cc-dialog { width: min(660px, calc(100% - 24px)); }
+.cc-dialog fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cc-dialog legend, .cc-detail h3 { font-size: .9rem; font-weight: 700; padding: 0; margin: 0 0 8px; }
+.cc-note { padding: 10px 12px; border-radius: 8px; background: #fcf4ec; font-size: .86rem; }
+.cc-destinations { display: grid; gap: 10px; }
+.cc-client { border: 1px solid #eadfd8; border-radius: 10px; padding: 11px 13px; }
+.cc-client-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.cc-platforms { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.form-grid .cc-platforms label, .cc-social label { display: flex; align-items: center; gap: 6px; font-size: .86rem; font-weight: 500; }
+.form-grid .cc-platforms input, .cc-social input { width: auto; min-height: 0; }
+.cc-detail { display: grid; gap: 20px; }
+.cc-detail section { display: grid; gap: 10px; }
+.cc-detail h3 { margin: 0; display: flex; justify-content: space-between; }
+.cc-detail h3 span { font-weight: 500; color: #706260; }
+.cc-detail p, .cc-hint, .cc-ready-action small { font-size: .86rem; color: #706260; }
+.cc-files, .cc-posting { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid #eadfd8; border-radius: 10px; }
+.cc-files li, .cc-posting li { display: flex; align-items: center; gap: 8px; padding: 9px 12px; min-height: 56px; }
+.cc-files li + li, .cc-posting li + li { border-top: 1px solid #f0e8e3; }
+.cc-files li > span, .cc-posting li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .88rem; }
+.cc-posting small { display: block; color: #706260; font-size: .8rem; }
+.cc-ready-action { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.cc-upload { display: grid; gap: 7px; padding: 12px; border: 1px solid #eadfd8; border-radius: 10px; font-size: .86rem; overflow-wrap: anywhere; }
+.cc-upload progress { width: 100%; }
+.cc-upload-actions { display: flex; gap: 12px; }
+.cc-assign { display: grid; gap: 10px; justify-items: start; }
+.cc-confirm { margin-right: auto; align-self: center; font-size: .88rem; font-weight: 650; }
+.cc-targets { padding: 16px 18px; display: grid; gap: 12px; }
+.cc-targets-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.cc-targets form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.cc-targets form label { display: grid; gap: 4px; font-size: .84rem; font-weight: 650; }
+.cc-targets form input { width: 110px; }
+.cc-target-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px 28px; }
+.cc-target-rows > div { display: grid; gap: 5px; font-size: .88rem; }
+.cc-target-rows span { display: flex; justify-content: space-between; }
+.cc-target-rows progress { width: 100%; accent-color: #1f6a3a; }
+.cc-target-rows small { color: #706260; }
+@media (max-width: 760px) {
+  .cc-month { width: 100%; }
+  .cc-toolbar > select { flex: 1 1 130px; }
+}

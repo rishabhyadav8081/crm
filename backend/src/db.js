@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import { roles, sections } from '../../shared/workspace.js'
+import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 
 const { Schema } = mongoose
 const timestamps = { timestamps: true }
@@ -82,7 +83,7 @@ export async function connect(uri) {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000
   })
-  await Promise.all([User, Session, Budget, Alert, WorkflowTemplate, Task, ...Object.values(records)].map(model => model.init()))
+  await Promise.all([User, Session, Budget, Alert, WorkflowTemplate, Task, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
   return mongoose.connection.name
 }
 
