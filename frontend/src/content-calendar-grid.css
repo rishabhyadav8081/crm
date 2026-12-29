@@ -22,6 +22,10 @@
 .cc-clients { font-size: .74rem; color: #665753; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-state { font-size: .74rem; font-weight: 700; color: var(--cc-ink); }
 
+.cc-set { display: flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 700; color: var(--cc-ink); }
+.cc-grid-dropping .cc-day { background: #fffaf5; }
+.cc-grid .cc-over { background: #fde5d3; box-shadow: inset 0 0 0 2px var(--color-brand-700); }
+
 /* On small screens the month becomes a list of the days that have content. */
 @media (max-width: 760px) {
   .cc-grid, .cc-grid tbody, .cc-grid tr, .cc-day { display: block; }

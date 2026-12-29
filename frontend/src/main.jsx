@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AlarmClock, CalendarDays, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, FolderKanban, LayoutDashboard, Menu, ReceiptText, Store, UsersRound, Wallet, X } from 'lucide-react'
+import { isScriptWriter } from '../../shared/content-calendar.js'
 import { accountsAccess, management, roleLabel, assignments, sections } from '../../shared/workspace.js'
 import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
 import { ProjectMonitor } from './ProjectMonitor.jsx'
@@ -45,7 +46,7 @@ function Workspace({ user, onLogout, onProfile }) {
   const unreadAlerts = alerts.filter(alert => isUnread(alert, user)).length
   const groups = navigation.filter(([name]) => name !== 'Accounts' || accountsAccess(user))
     .map(([name, items]) => [name, name === 'Workspace' && !management(user)
-      ? items.filter(([value]) => !['clients', 'overview', ...(user.role === 'account_manager' ? ['calendar'] : [])].includes(value)) : items])
+      ? items.filter(([value]) => !['clients', 'overview', ...(user.role === 'account_manager' || isScriptWriter(user.specialty) ? ['calendar'] : [])].includes(value)) : items])
   const [section, routeId, routeMode] = page.split('/')
   const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : 'active'
   const project = selected === 'projects' && routeId ? workspace?.projects.find(item => item._id === routeId) : null
@@ -149,7 +150,7 @@ function Workspace({ user, onLogout, onProfile }) {
             : <ActiveWork projects={workspace.projects} user={user} go={go} reload={load} />
           : selected === 'overview'
           ? <Overview data={workspace} team={team} user={user} go={go} open={open} add={add} unreadAlerts={unreadAlerts} />
-          : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} go={go} />
+          : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} />
           : selected === 'tasks' ? <Tasks key={page} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')

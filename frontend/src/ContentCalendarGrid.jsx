@@ -1,6 +1,7 @@
-import React from 'react'
-import { Clapperboard, FileText, Image, Plus } from 'lucide-react'
+import React, { useState } from 'react'
+import { Clapperboard, FileText, Image, Layers, Plus } from 'lucide-react'
 import { postingSummary } from '../../shared/content-calendar.js'
+import { MediaCollage } from './ContentMedia.jsx'
 import './content-calendar-grid.css'
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -27,33 +28,39 @@ export function contentState(item) {
   return item.ready ? { key: 'ready', label: 'Ready to post' } : { key: 'planned', label: 'Preparing' }
 }
 
-function Card({ item, clientNames, onSelect }) {
+function Card({ item, clientNames, onSelect, startDrag, endDrag }) {
   const state = contentState(item)
   const Icon = kindIcons[item.kind] || FileText
   const names = [...new Set(item.destinations.map(value => clientNames[value.clientId] || 'Unknown client'))]
-  return <button type="button" className={'cc-item cc-' + state.key} onClick={() => onSelect(item)}>
+  return <button type="button" className={'cc-item cc-' + state.key} onClick={() => onSelect(item)}
+    draggable={Boolean(startDrag && item.canSchedule && !item.locked)} onDragStart={event => startDrag(event, item)} onDragEnd={endDrag}>
+    <MediaCollage item={item} compact />
     <span className="cc-title"><Icon size={14} aria-hidden="true" />{item.title}</span>
+    {item.isSet && <span className="cc-set"><Layers size={12} aria-hidden="true" />Set of {item.attachments.length}</span>}
     <span className="cc-clients">{names.join(', ')}</span>
     <span className="cc-state">{state.label}</span>
   </button>
 }
 
-export function ContentCalendarGrid({ month, items = [], clientNames = {}, today, onSelect, onAdd }) {
+export function ContentCalendarGrid({ month, items = [], clientNames = {}, today, onSelect, onAdd, dragging, startDrag, endDrag, onDropDate }) {
+  const [over, setOver] = useState('')
   const grouped = Map.groupBy ? Map.groupBy(items, item => item.date)
     : items.reduce((map, item) => map.set(item.date, [...(map.get(item.date) || []), item]), new Map())
-  return <table className="cc-grid">
+  return <table className={'cc-grid' + (dragging ? ' cc-grid-dropping' : '')}>
     <thead><tr>{weekdays.map(day => <th scope="col" key={day}>{day}</th>)}</tr></thead>
     <tbody>{calendarWeeks(month).map((week, index) => <tr key={index}>{week.map((date, day) => {
       if (!date) return <td className="cc-blank" key={day} />
       const list = grouped.get(date) || []
       const label = new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-      return <td className={'cc-day' + (list.length ? '' : ' cc-free') + (date === today ? ' cc-today' : '')} key={day}>
+      return <td className={'cc-day' + (list.length ? '' : ' cc-free') + (date === today ? ' cc-today' : '') + (dragging && over === date ? ' cc-over' : '')} key={day}
+        onDragOver={event => { if (dragging) { event.preventDefault(); if (over !== date) setOver(date) } }}
+        onDrop={event => { if (dragging) { event.preventDefault(); setOver(''); onDropDate(date) } }}>
         <div className="cc-day-head">
           <span className="cc-day-number" aria-hidden="true">{Number(date.slice(-2))}</span>
           <span className="cc-day-name">{label}{date === today && ' (today)'}</span>
-          {onAdd && <button type="button" className="cc-add" aria-label={'Plan content for ' + label} onClick={() => onAdd(date)}><Plus size={15} /></button>}
+          {onAdd && <button type="button" className="cc-add" aria-label={'Add content for ' + label} onClick={() => onAdd(date)}><Plus size={15} /></button>}
         </div>
-        <div className="cc-items">{list.map(item => <Card key={item.id} item={item} clientNames={clientNames} onSelect={onSelect} />)}</div>
+        <div className="cc-items">{list.map(item => <Card key={item.id} item={item} clientNames={clientNames} onSelect={onSelect} startDrag={startDrag} endDrag={endDrag} />)}</div>
       </td>
     })}</tr>)}</tbody>
   </table>

@@ -1,8 +1,22 @@
 // Job titles are set by an administrator and can be free text, such as "Social Media Lead".
 export const isSocialManager = specialty => /\bsocial\s*media\b|\bsmm\b/i.test(specialty || '')
+// Script writers hand over scripts through projects, so they have no part in the content calendar.
+export const isScriptWriter = specialty => /\bscript/i.test(specialty || '')
+// Content waiting in the box has a client but no platforms yet.
+export const itemClients = item => item.destinations?.length
+  ? [...new Set(item.destinations.map(value => String(value.clientId)))] : item.clientId ? [String(item.clientId)] : []
 export const contentKinds = ['video', 'graphic', 'other']
 export const contentPlatforms = ['Instagram', 'Facebook', 'YouTube', 'LinkedIn', 'X', 'Threads', 'Pinterest', 'WhatsApp']
 export const maxContentFiles = 50
+const previewTypes = {
+  image: ['jpg', 'jpeg', 'png', 'webp', 'gif'], video: ['mp4', 'm4v', 'mov', 'webm'],
+  audio: ['mp3', 'm4a', 'wav', 'ogg'], pdf: ['pdf']
+}
+// What a browser can be expected to show. Everything else falls back to a Drive thumbnail.
+export function previewType(name) {
+  const extension = String(name).toLowerCase().match(/\.([a-z\d]{1,12})$/)?.[1]
+  return Object.keys(previewTypes).find(type => previewTypes[type].includes(extension)) || 'other'
+}
 
 // Shared content calendar state helpers. These do not perform authorization.
 export function postingSummary(destinations) {

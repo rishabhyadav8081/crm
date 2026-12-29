@@ -155,8 +155,40 @@ export async function openDriveFile(fileId, range, signal) {
   }).catch(() => null)
   must(response, 503, 'Google Drive did not respond. Try the download again.')
   must(response.status !== 404, 404, 'This file is no longer in Google Drive.')
+  must(response.status !== 416, 416, 'That part of the file does not exist.')
   must(response.ok && response.body, 503, 'Google Drive could not provide this file. Try again shortly.')
   return response
+}
+
+// Small thumbnails are shown many times, so keep the most recent ones instead of asking Drive again.
+const thumbnails = new Map()
+export async function openDriveThumbnail(fileId, size) {
+  const key = fileId + ':' + size
+  const saved = thumbnails.get(key)
+  if (saved) { thumbnails.delete(key); thumbnails.set(key, saved); return saved }
+  const image = await loadDriveThumbnail(fileId, size)
+  if (image && image.bytes.length < 150_000) {
+    thumbnails.set(key, image)
+    if (thumbnails.size > 300) thumbnails.delete(thumbnails.keys().next().value)
+  }
+  return image
+}
+// Drive creates thumbnails for images and videos shortly after upload. Returns null until one exists.
+async function loadDriveThumbnail(fileId, size) {
+  const config = settings()
+  if (!config.enabled) return null
+  const headers = { Authorization: 'Bearer ' + await googleToken(config) }
+  const details = await driveRequest('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?fields=thumbnailLink&supportsAllDrives=true', { headers })
+  if (!details.ok) return null
+  const { thumbnailLink } = await details.json()
+  // The access token must only ever be sent to Google.
+  if (!URL.canParse(thumbnailLink || '')) return null
+  const url = new URL(thumbnailLink)
+  if (url.protocol !== 'https:' || !/(^|\.)(googleusercontent|google)\.com$/.test(url.hostname)) return null
+  const image = await driveRequest(url.href.replace(/=s\d+$/, '=s' + size), { headers })
+  const type = image.headers.get('content-type')?.split(';')[0]
+  if (!image.ok || !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(type)) return null
+  return { type, bytes: Buffer.from(await image.arrayBuffer()) }
 }
 
 export const driveChunk = express.raw({ type: 'application/octet-stream', limit: chunkSize })

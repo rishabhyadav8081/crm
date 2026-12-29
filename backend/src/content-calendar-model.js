@@ -12,14 +12,21 @@ const destination = new Schema({ clientId: id(), platform: { type: String, requi
 // Save whole documents with optimistic concurrency; query updates must enforce the same invariants.
 export const calendarItemSchema = new Schema({
     title: { type: String, required: true, trim: true, maxlength: 160 },
-    date: { type: String, required: true, validate: day },
+    // Content without a date is waiting in the box.
+    date: { type: String, default: null, validate: value => value === null || day(value) },
+    description: { type: String, trim: true, maxlength: 5000, default: '' },
+    // The client of box content, before platforms are chosen.
+    clientId: { type: String, match: /^[a-f\d]{24}$/ },
+    // A set is several posts for one client that are always posted together.
+    isSet: { type: Boolean, default: false },
     kind: { type: String, required: true, enum: ['video', 'graphic', 'other'] },
-    projectId: id(),
+    // Optional: content can be added for a client without a project.
+    projectId: { type: String, match: /^[a-f\d]{24}$/ },
     createdBy: { ...id(), immutable: true },
     socialManagerIds: { type: [String], default: [], validate: values => values.length <= 100 && values.every(value => /^[a-f\d]{24}$/.test(value)) },
     attachments: { type: [attachment], default: [], validate: values => values.length <= 50 },
     ready: { type: Boolean, default: false, validate: function (value) { return !value || this.attachments.length > 0 } },
-    destinations: { type: [destination], required: true, validate: function (values) { return values.length > 0 && values.length <= 100 && !hasDuplicateDestinations(values) && (this.ready || values.every(value => value.status !== 'posted')) } }
+    destinations: { type: [destination], required: true, validate: function (values) { return (values.length > 0 || (!this.date && Boolean(this.clientId))) && values.length <= 100 && !hasDuplicateDestinations(values) && (this.ready || values.every(value => value.status !== 'posted')) } }
 }, { timestamps: true, optimisticConcurrency: true })
 calendarItemSchema.index({ date: 1, projectId: 1 })
 calendarItemSchema.index({ socialManagerIds: 1, date: 1 })

@@ -8,4 +8,10 @@ const projectFields = `client workflow ${assignments.join(' ')}`
 // Project membership is verified again after the database query; specialty alone is not a grant.
 export async function calendarMemberProjects(user, Project) { active(user); if (user.role !== 'staff') return []; const query = { $or: [...assignments.map(key => ({ [key]: user.id })), { 'workflow.assignee': user.id }, { 'workflow.contributors.assignee': user.id }] }; const projects = await Project.find(query).select(projectFields).lean(); return projects.filter(project => projectMember(user, project)) }
 
-export async function calendarClientScope(user, { Project, Client }) { active(user); if (['admin', 'manager'].includes(user.role)) { const clients = await Client.find({}).select('_id').lean(); return new Set(clients.map(client => String(client._id))) } const projects = await calendarMemberProjects(user, Project); const ids = [...new Set(projects.map(project => String(project.client || '')).filter(id => /^[a-f\d]{24}$/i.test(id)))]; if (!ids.length) return new Set(); const clients = await Client.find({ _id: { $in: ids } }).select('_id').lean(); return new Set(clients.map(client => String(client._id)).filter(id => ids.includes(id))) }
+// Staff choose the client when they add content, so management and staff can use any client.
+export async function calendarClientScope(user, { Client }) {
+    active(user)
+    if (!['admin', 'manager', 'staff'].includes(user.role)) return new Set()
+    const clients = await Client.find({}).select('_id').lean()
+    return new Set(clients.map(client => String(client._id)))
+}
