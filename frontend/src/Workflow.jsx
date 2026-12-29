@@ -1,8 +1,8 @@
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Plus, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Circle, Plus, X } from 'lucide-react'
 import { contributorSubmitted, defaultWorkflow, projectStepState, substageKey } from '../../shared/workspace.js'
-import { api, InlinePanel, nameOf, Person } from './ui.jsx'
+import { api, InlinePanel, Person } from './ui.jsx'
 
 async function checkStageAssignments(steps) {
   if (steps.some(step => step.instructions?.trim() || step.contributors?.length)) {
@@ -16,32 +16,45 @@ async function checkStageAssignments(steps) {
 const newWorkflow = () => defaultWorkflow.map(label => ({ label, assignee: '' }))
 
 export function WorkflowPath({ record, team }) {
+  const finished = record.status === 'Complete'
+  const state = projectStepState(record)
   return <ol className="workflow-path" aria-label="Working pipeline">
     {record.workflow.map((stage, index) => {
-      const complete = index < record.step
-      const current = index === record.step
+      const complete = finished || index < record.step
+      const current = !finished && index === record.step
       const substages = stage.contributors || []
-      return <li key={index} className={current ? 'current' : complete ? 'complete' : ''} aria-current={current ? 'step' : undefined}>
-        <div className="workflow-pipe-node">
-          <span className="workflow-marker" aria-hidden="true">{complete ? <Check size={14} /> : index + 1}</span>
-          <strong className="workflow-stage">{stage.label}</strong>
+      const status = complete ? 'Completed' : current ? state : 'Upcoming'
+      return <li key={index} className={current ? 'current' : complete ? 'complete' : 'upcoming'} aria-current={current ? 'step' : undefined}>
+        <div className="workflow-node">
+          <div className="workflow-node-heading">
+            <span className="workflow-marker" aria-hidden="true">{complete ? <Check size={14} /> : <Circle size={10} fill={current ? 'currentColor' : 'none'} />}</span>
+            <strong className="workflow-stage">{stage.label}</strong>
+            <span className="workflow-state">{status}</span>
+          </div>
+          <div className="workflow-owner"><Person team={team} id={stage.assignee} /></div>
         </div>
-        <div className="workflow-pipe-meta">
-          <Person team={team} id={stage.assignee} />
-          <span className="workflow-state">{complete ? 'Completed' : current ? projectStepState(record) : index === record.step + 1 ? 'Next up' : 'Upcoming'}</span>
-        </div>
-        {!!substages.length && <ul className="workflow-branches" aria-label={stage.label + ' substages'}>
-          {substages.map(person => {
-            const done = complete || contributorSubmitted(record, person, index)
-            return <li key={substageKey(person)} className={done ? 'complete' : undefined}>
-              <strong>{person.title || 'Assigned work'}</strong>
-              <small>{nameOf(team, person.assignee)}{done ? ' · Done' : ''}</small>
-              {person.instructions && <details><summary>Instructions</summary><p>{person.instructions}</p></details>}
-            </li>
-          })}
-        </ul>}
+        {!!substages.length && <div className="workflow-branch-scroll">
+          <ul className="workflow-branches" aria-label={stage.label + ' parallel substages'} style={{ '--branch-count': substages.length }}>
+            {substages.map(person => {
+              const done = complete || contributorSubmitted(record, person, index)
+              const active = current && !done
+              return <li key={substageKey(person)} className={done ? 'complete' : active ? 'current' : 'upcoming'}>
+                <div className="workflow-branch-card">
+                  <strong>{person.title || 'Assigned work'}</strong>
+                  <Person team={team} id={person.assignee} />
+                  <span className="workflow-state">{done ? 'Completed' : active ? 'Assigned' : 'Upcoming'}</span>
+                  {person.instructions && <details><summary>Instructions</summary><p>{person.instructions}</p></details>}
+                </div>
+              </li>
+            })}
+          </ul>
+        </div>}
+        <div className="workflow-connector" aria-hidden="true"><ArrowDown size={17} /></div>
       </li>
     })}
+    <li className={'workflow-finish' + (finished ? ' complete' : '')}>
+      <div className="workflow-node"><Check size={18} aria-hidden="true" /><strong>{finished ? 'Project completed' : 'Project completion'}</strong></div>
+    </li>
   </ol>
 }
 
