@@ -142,7 +142,7 @@ function CampaignUsage({ plan, entries, open }) {
         <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Entry</th><th role="columnheader" scope="col">Type</th><th role="columnheader" scope="col">Date</th><th role="columnheader" scope="col">Amount</th></tr></thead>
         <tbody role="rowgroup">{records.map(({ section, record }) => <tr role="row" key={section + '/' + record._id}>
           <th role="rowheader" scope="row"><button type="button" className="row-title" onClick={() => open(section, record)}>{record.title}</button></th>
-          <td role="cell" data-label="Type">{section === 'bills' ? 'Client bill' : 'Expense'}</td>
+          <td role="cell" data-label="Type">{section === 'bills' ? 'Vendor bill' : 'Expense'}</td>
           <td role="cell" data-label="Date">{formatDate(section === 'bills' ? record.invoiceDate : record.date)}</td><td role="cell" data-label="Amount">{amount(record.amount)}</td>
         </tr>)}</tbody>
       </table></div>

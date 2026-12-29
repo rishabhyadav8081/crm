@@ -11,6 +11,7 @@ import { RecordDetail, RecordsView } from './Records.jsx'
 import { Team } from './Team.jsx'
 import { MyExpenses } from './MyExpenses.jsx'
 import { People } from './People.jsx'
+import { ClientInvoices } from './ClientInvoices.jsx'
 import { ClientPortal } from './ClientPortal.jsx'
 import { Alerts, isUnread, useAlerts } from './Alerts.jsx'
 import { PurchaseDetail, Purchases } from './Purchases.jsx'
@@ -28,9 +29,9 @@ const navigation = [
   ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['calendar', CalendarDays], ['tasks', ClipboardList], ['alerts', AlarmClock], ['clients', Building2], ['team', UsersRound]]],
   ['Operations', [['purchases', ClipboardList], ['my-expenses', Wallet]]],
   ['Administration', [['people', ShieldCheck]]],
-  ['Accounts', [['accounts', LayoutDashboard], ['accounts-analytics', ChartNoAxesCombined], ['campaigns', FolderKanban], ['vendors', Store], ['bills', ReceiptText], ['expenses', Wallet]]]
+  ['Accounts', [['accounts', LayoutDashboard], ['accounts-analytics', ChartNoAxesCombined], ['campaigns', FolderKanban], ['client-invoices', Wallet], ['vendors', Store], ['bills', ReceiptText], ['expenses', Wallet]]]
 ]
-const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', people: 'Users & roles', 'my-expenses': 'My expenses', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
+const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', people: 'Users & roles', 'my-expenses': 'My expenses', 'client-invoices': 'Client bills', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
 const label = (page, user) => page === 'active' && user.role === 'admin' ? 'Project monitor' : sections[page]?.label || labels[page]
 const currentPage = () => location.hash.slice(1) || 'active'
 
@@ -47,6 +48,17 @@ function Workspace({ user, onLogout, onProfile }) {
   const [alertFocus, setAlertFocus] = useState(null)
   const { alerts, alertNotice, alertsError, refresh: refreshAlerts, dismissAlert } = useAlerts(user)
   const { notice: handoffNotice, dismiss: dismissHandoff } = useHandoffNotices(user._id)
+  // Task requests from clients that still need a manager's decision.
+  const [requests, setRequests] = useState([])
+  const reviews = management(user)
+  const refreshRequests = useCallback(async () => { if (reviews) setRequests(await api('/client-requests?status=Pending')) }, [reviews])
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === 'visible') refreshRequests().catch(() => {}) }
+    check()
+    const timer = setInterval(check, 60_000)
+    window.addEventListener('focus', check)
+    return () => { clearInterval(timer); window.removeEventListener('focus', check) }
+  }, [refreshRequests])
   const unreadAlerts = alerts.filter(alert => isUnread(alert, user)).length
   const groups = navigation.filter(([name]) => name === 'Accounts' ? accountsAccess(user) : name !== 'Administration' || managesPeople(user))
     .map(([name, items]) => [name, items.filter(([value]) => value !== 'my-expenses' || addsExpenses(user))])
@@ -139,7 +151,8 @@ function Workspace({ user, onLogout, onProfile }) {
       <nav aria-label="Main navigation">{groups.map(([name, items]) => <div className="nav-group" key={name}><p>{name}</p>
         {items.map(([value, Icon]) => <a key={value} href={'#' + value} aria-current={selected === value ? 'page' : undefined}
           className={selected === value ? 'active' : ''} onClick={() => { setMenu(false); if (value === 'alerts') setAlertFocus(null) }}><Icon size={19} />{label(value, user)}
-          {value === 'alerts' && unreadAlerts > 0 && <span className="alert-nav-count" aria-label={unreadAlerts + ' unacknowledged alerts'}>{unreadAlerts}</span>}</a>)}
+          {value === 'alerts' && unreadAlerts > 0 && <span className="alert-nav-count" aria-label={unreadAlerts + ' unacknowledged alerts'}>{unreadAlerts}</span>}
+          {value === 'tasks' && requests.length > 0 && <span className="alert-nav-count" aria-label={requests.length + ' client tasks waiting for approval'}>{requests.length}</span>}</a>)}
       </div>)}</nav>
       <div className="side-account"><button className="account-profile" onClick={() => { setMenu(false); setProfile(true) }} aria-label="Open profile and account settings"><Avatar person={user} /><span><strong>{user.name}</strong><small>{accessLabel(user)}</small></span><ChevronRight className="account-chevron" size={17} aria-hidden="true" /></button></div>
     </aside>
@@ -157,7 +170,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'overview'
           ? <Overview data={workspace} team={team} user={user} go={go} open={open} add={add} unreadAlerts={unreadAlerts} />
           : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} />
-          : selected === 'tasks' ? <Tasks key={page} clients={workspace.clients} user={user} team={team} taskId={routeId} go={go} />
+          : selected === 'tasks' ? <Tasks key={page} requests={requests} refreshRequests={refreshRequests} clients={workspace.clients} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')
             if (management(user) && (routeId === 'new' || (project && routeMode === 'edit'))) {
@@ -175,6 +188,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'campaigns' ? <Campaigns open={open} entries={workspace} user={user} planId={routeId} returnMonth={routeMode} go={go} />
           : selected === 'accounts-analytics' ? <AccountsAnalytics data={workspace} routeMonth={routeId} go={go} open={open} refreshKey={refreshKey} />
           : selected === 'accounts' ? <Accounts data={workspace} add={add} open={open} go={go} />
+          : selected === 'client-invoices' ? <ClientInvoices user={user} />
           : selected === 'my-expenses' ? <MyExpenses items={workspace.myExpenses || []} add={() => add('expenses')} />
           : selected === 'team' ? <Team team={team} user={user} go={go} />
           : selected === 'people' ? <People user={user} tab={routeId} go={go} refreshTeam={refresh} />

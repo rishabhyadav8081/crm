@@ -23,10 +23,6 @@
 .form-grid .people-choices label:has(input:disabled) { opacity: .5; cursor: default; }
 .form-grid .people-choices input { width: auto; min-height: 0; flex: none; }
 .people-access { display: grid; gap: 4px; margin: 0; padding: 11px 13px 11px 28px; border-radius: 9px; background: #fcf9f6; font-size: .83rem; color: #5d4c47; }
-.client-shell { min-height: 100dvh; }
-.client-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 32px; background: #291416; }
-.client-bar .brand-mark { width: 150px; }
-.client-bar .account-profile { display: flex; align-items: center; gap: 9px; color: #fff5eb; font-weight: 650; }
 @media (max-width: 760px) {
   .people-list li, .people-list.people-roles li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px 12px; padding: 13px; }
   .people-list.people-roles li { grid-template-columns: minmax(0, 1fr) auto; }
@@ -38,6 +34,5 @@
   .expense-list li > :not(.people-info) { grid-column: 2; text-align: right; }
   .people-roles .people-role { grid-column: 1; }
   .people-roles .people-actions { grid-column: 2; grid-row: 1 / span 2; }
-  .client-bar { padding: 11px 16px; }
 }
 @media (max-width: 420px) { .people-choices { grid-template-columns: minmax(0, 1fr); } }

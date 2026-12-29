@@ -11,7 +11,7 @@ import { isSocialManager } from '../../shared/content-calendar.js'
 const production = process.env.NODE_ENV === 'production'
 const sessionAge = 7 * 24 * 60 * 60 * 1000
 const cookie = { httpOnly: true, sameSite: 'lax', secure: production, path: '/' }
-const smtp = process.env.SMTP_URL && process.env.MAIL_FROM
+export const smtp = process.env.SMTP_URL && process.env.MAIL_FROM
   ? nodemailer.createTransport(process.env.SMTP_URL) : null
 const tokenHash = value => createHash('sha256').update(value).digest('hex')
 export const passwordInput = z.string()
@@ -35,6 +35,7 @@ const authLimit = rateLimit({
 
 // Everything is closed to client accounts unless it is listed here, including anything added later.
 function clientMayOpen({ method, path, user }) {
+  if (/^\/client-portal(\/|$)/.test(path)) return true
   if (method === 'GET') {
     return path === '/me' || path === '/content-calendar' || path === '/team/' + user.id + '/avatar' ||
       /^\/content-calendar\/[a-f\d]{24}\/files\/\d+(\/(view|thumbnail))?$/.test(path)

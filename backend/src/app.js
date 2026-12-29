@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { must } from './access.js'
 import { mountAuth } from './auth.js'
+import { mountClientPortal } from './client-portal.js'
 import { mountPeople } from './people.js'
 import { mountAlerts } from './alerts.js'
 import { mountWorkspace } from './workspace.js'
@@ -58,6 +59,7 @@ mountDriveUploads(app)
 mountTasks(app)
 mountCampaigns(app)
 mountContentCalendar(app)
+mountClientPortal(app)
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }))
 const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))

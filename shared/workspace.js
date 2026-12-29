@@ -6,7 +6,7 @@ export const accessDetails = {
   manager: 'Manages all projects, tasks, clients and content. Can add expenses, but cannot see totals or the Accounts section.',
   hr: 'Adds users and roles. Has no access to accounts or client content.',
   account_manager: 'Opens the whole Accounts section, including totals, budgets, bills and vendors.',
-  client: 'Sees only their own scheduled content. Cannot open anything else.'
+  client: 'Sees only their own content, bills and task requests. Cannot open anything else.'
 }
 export const duties = {
   content: ['Editing or design', 'Finished files go to the content box.'],
@@ -53,7 +53,7 @@ export const sections = {
     ['phone', 'Phone', 'tel', true], ['category', 'Service or category', 'text', true],
     ['gstin', 'GSTIN', 'text', true], ['address', 'Billing address', 'textarea', true], ['notes', 'Notes', 'textarea', true]
   ] },
-  bills: { label: 'Client bills', singular: 'bill', description: 'Track invoices, due dates and payments.', fields: [
+  bills: { label: 'Vendor bills', singular: 'bill', description: 'Track vendor invoices, due dates and payments.', fields: [
     ['title', 'Invoice reference'], ['vendor', 'Vendor', 'vendor'], ['amount', 'Invoice total (₹)', 'money'],
     ['invoiceDate', 'Invoice date', 'date', true], ['date', 'Due date', 'date'], ['notes', 'Notes', 'textarea', true]
   ] },
@@ -70,7 +70,7 @@ export const billPaid = bill => bill.status === 'Paid' ? bill.amount
   : (bill.payments || []).reduce((total, payment) => total + payment.amount, 0)
 export const billBalance = bill => bill.amount - billPaid(bill)
 export function billStatus(bill, today) {
-  if (bill.status === 'Paid') return 'Paid'
+  if (bill.status === 'Paid' || billBalance(bill) <= 0) return 'Paid'
   if (bill.date && bill.date < today) return 'Overdue'
   return billPaid(bill) ? 'Partially paid' : 'Unpaid'
 }

@@ -52,12 +52,31 @@ export const WorkflowTemplate = mongoose.model('WorkflowTemplate', new Schema({
 }, timestamps))
 
 const taskSchema = new Schema({
-  title: String, description: String, deadline: String, client: String, owner: String,
+  title: String, description: String, deadline: String, client: String, request: String, owner: String,
   assignees: [String], status: String, revision: { type: Number, default: 0 },
   activity: [{ kind: String, text: String, actor: String, actorName: String, at: Date }]
 }, timestamps)
 taskSchema.index({ assignees: 1, createdAt: -1 })
 export const Task = mongoose.model('Task', taskSchema)
+
+// Work a client asked for. It becomes a task only when a manager approves it.
+const requestSchema = new Schema({
+  client: String, title: String, description: String, neededBy: String, createdBy: String, createdByName: String,
+  status: { type: String, enum: ['Pending', 'Approved', 'Declined'], default: 'Pending' },
+  reason: String, task: String, decidedBy: String, decidedAt: Date
+}, timestamps)
+requestSchema.index({ client: 1, createdAt: -1 })
+requestSchema.index({ status: 1, createdAt: -1 })
+export const ClientRequest = mongoose.model('ClientRequest', requestSchema)
+
+// Money a client owes us. Vendor bills are kept separately in records.bills. `date` is the due date in both.
+const clientInvoiceSchema = new Schema({
+  client: String, number: { type: String, unique: true }, title: String, amount: Number, invoiceDate: String, date: String, notes: String, owner: String,
+  payments: [{ amount: Number, date: String, method: String, reference: String, actor: String, actorId: String }],
+  reminders: [{ message: String, at: Date, actor: String, actorId: String, emailed: Boolean }]
+}, timestamps)
+clientInvoiceSchema.index({ client: 1, date: -1 })
+export const ClientInvoice = mongoose.model('ClientInvoice', clientInvoiceSchema)
 
 // Remembers which project a file was uploaded for, so a pasted link can never pass as one of our uploads.
 export const DriveUpload = mongoose.model('DriveUpload', new Schema({
@@ -90,7 +109,7 @@ export async function connect(uri) {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000
   })
-  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
+  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
   // Several people can now have Accounts, so remove the old one-person rule from existing databases.
   await User.collection.dropIndex('single_account_manager').catch(error => { if (error.codeName !== 'IndexNotFound') throw error })
   return mongoose.connection.name

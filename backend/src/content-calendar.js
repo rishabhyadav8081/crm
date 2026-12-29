@@ -20,8 +20,12 @@ const versioned = z.object({ version }).strict()
 const linkInput = z.object({ name: z.string().trim().min(1).max(200),
   url: z.string().trim().max(1000).refine(isDriveLink, 'Enter a Google Drive file or folder link.') }).strict()
 
+// Leave out who did the work and where it came from.
+const forClient = ({ id, title, date, kind, ready, isSet, description, attachments, destinations }) => ({ id, title, date, kind, ready, isSet, description, attachments,
+  destinations: destinations.map(({ clientId, platform, status, postedAt }) => ({ clientId, platform, status, postedAt })) })
+
 export function mountContentCalendar(app) {
-  const { store, targets, readMonth, readBox, readSource } = createCalendarDatabase({
+  const { store, targets, readMonth, readBox, readSource, readGallery } = createCalendarDatabase({
     Item: CalendarItem, Task, Target: MonthlyTarget, User, Project: records.projects, Client: records.clients
   })
   // Names are included because an assigned social manager may not have the project in their workspace.
@@ -36,9 +40,7 @@ export function mountContentCalendar(app) {
       ['admin', 'manager', 'staff'].includes(user.role) ? records.clients.find().select('title').sort({ title: 1 }).lean() : []
     ])
     if (user.role === 'client') {
-      // Leave out who did the work and where it came from.
-      return { items: items.map(({ id, title, date, kind, ready, isSet, description, attachments, destinations }) => ({ id, title, date, kind, ready, isSet, description, attachments,
-        destinations: destinations.map(({ clientId, platform, status, postedAt }) => ({ clientId, platform, status, postedAt })) })), clients }
+      return { items: items.map(forClient), clients }
     }
     return { items, box, clients, projects, clientOptions }
   }
@@ -46,6 +48,12 @@ export function mountContentCalendar(app) {
 
   app.post('/api/content-calendar/box', async (req, res) => {
     res.status(201).json(await store.createInBox(req.user, req.body))
+  })
+
+  app.get('/api/client-portal/media', async (req, res) => {
+    const page = z.coerce.number().int().min(0).max(1000).default(0).parse(req.query.page)
+    const { items, more } = await readGallery(req.user, page, 24)
+    res.json({ items: items.map(forClient), more })
   })
 
   // Everything that was sent from one task, with the client list needed to send more.

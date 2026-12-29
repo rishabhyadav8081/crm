@@ -3,6 +3,7 @@ import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Flag, Plus, RefreshCw, Upload } from 'lucide-react'
 import { isContentMaker } from '../../shared/content-calendar.js'
+import { ClientRequests } from './ClientRequests.jsx'
 import { DropDialog } from './ContentBox.jsx'
 import { contentState } from './ContentCalendarGrid.jsx'
 import { MediaCollage } from './ContentMedia.jsx'
@@ -84,7 +85,7 @@ function TaskDetail({ task, user, team, manage, admin, close, edit, save, reload
     refresh: reload })
   return <InlinePanel title={task.title} close={close} busy={busy}>
     <div className="detail-body">
-      <div className="task-meta"><Badge status={task.status} /><span>Due {formatDate(task.deadline)}</span></div>
+      <div className="task-meta"><Badge status={task.status} /><span>Due {formatDate(task.deadline)}</span>{task.request && <span>Requested by the client, who can follow its status</span>}</div>
       {task.description && <p className="preserve-lines">{task.description}</p>}
       <div className="task-people">{task.assignees.map(id => <Person key={id} team={team} id={id} />)}</div>
       <div className="task-meta">
@@ -115,7 +116,7 @@ function TaskDetail({ task, user, team, manage, admin, close, edit, save, reload
   </InlinePanel>
 }
 
-export function Tasks({ clients, team, user, taskId, go }) {
+export function Tasks({ requests, refreshRequests, clients, team, user, taskId, go }) {
   const [tasks, setTasks] = useState(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -156,6 +157,7 @@ export function Tasks({ clients, team, user, taskId, go }) {
     <div className="page-head"><div><h1>Tasks</h1><p>Assignments, deadlines and updates from your team.</p></div>
       {manage && <button className="button primary" onClick={() => setDialog({ mode: 'form' })}><Plus size={17} />Assign task</button>}</div>
     {error && <p className="error" role="alert">{error}</p>}
+    {manage && <ClientRequests requests={requests} team={team} refresh={refreshRequests} reloadTasks={load} />}
     <section className="panel">
       <div className="toolbar"><input type="search" aria-label="Search tasks" placeholder="Search tasks" value={query} onChange={event => setQuery(event.target.value)} />
         <select aria-label="Task status" value={status} onChange={event => setStatus(event.target.value)}>

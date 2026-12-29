@@ -32,7 +32,18 @@ A role has a name, an access level and, for staff, a type of work. The type of w
 - A manager without Accounts can add expenses under **My expenses**. They see only their own entries, with no totals, budgets, bills or campaign costs.
 - HR can give Staff, Manager and Client access. Only an admin can create or change people with HR or Accounts access, and only an admin can delete accounts.
 - Nobody can change their own role, and the access of a role is fixed while people have it.
-- A Client account belongs to one client. It only sees that client's own content once it is ready and has a date. Content shared with another client is left out. The server refuses every other request from a client account.
+- A Client account belongs to one client. It only sees that client's own content once it is ready and has a date. Content shared with another client is left out. The server refuses every other request from a client account. See [Client portal](#client-portal).
+
+## Client portal
+
+Create the login in **Users & roles** with the Client role and choose the client. The client then sees:
+
+- **Home**: posts and tasks for a month, and the amount due.
+- **Calendar** and **Media**: their ready, dated content.
+- **Tasks**: they ask for work. It shows under **Tasks** for managers and admins, who approve it with a deadline and people, or decline it with a reply. Approving creates a normal task. The client sees its progress, never the people, comments or internal instructions.
+- **Bills**: their bills, payments, reminders and a PDF of each bill.
+
+Admins and people with Accounts access manage **Accounts > Client bills**, where they record payments and send reminders. A reminder always shows in the portal. It is also emailed when `SMTP_URL` and `MAIL_FROM` are set. **Open in WhatsApp** prepares a message when the client has a phone number saved. **Vendor bills** are separate: they are what the business owes.
 
 ## Existing records stored on the Mac
 

@@ -19,7 +19,7 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
         must(user?.id && user.active && !user.deletedAt, 401, 'Sign in with an active account to continue.')
         if (['admin', 'manager'].includes(user.role)) return {}
         // Clients only see their own content, and only once it is ready and has a date.
-        if (user.role === 'client') return user.client ? { ready: true, 'destinations.clientId': user.client } : null
+        if (user.role === 'client') return user.client ? { ready: true, 'destinations.clientId': user.client, destinations: { $not: { $elemMatch: { clientId: { $ne: user.client } } } } } : null
         if (user.role !== 'staff') return null
         const alternatives = [{ createdBy: user.id, projectId: null }]
         const members = await calendarMemberProjects(user, Project)
@@ -45,5 +45,12 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
         if (!visible) return []
         return readCalendarSource(user, { loadItems: () => find({ 'source.type': type, 'source.id': id, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content.'), loadProjects, loadClientScope })
     }
-    return { store, readMonth, readBox, readSource, targets: createCalendarTargets({ Target, Client, Item }) }
+    // Newest first, one page at a time. One extra row shows whether there is more.
+    const readGallery = async (user, page, size) => {
+        const visible = user?.role === 'client' ? await visibleTo(user) : null
+        if (!visible) return { items: [], more: false }
+        const rows = await Item.find({ date: { $ne: null }, ...visible }).sort({ date: -1, _id: -1 }).skip(page * size).limit(size + 1).lean()
+        return { items: await readCalendarSource(user, { loadItems: () => rows.slice(0, size), loadProjects, loadClientScope }), more: rows.length > size }
+    }
+    return { store, readMonth, readBox, readSource, readGallery, targets: createCalendarTargets({ Target, Client, Item }) }
 }

@@ -4,7 +4,7 @@ import { administrator, management, must } from './access.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const statuses = ['Assigned', 'In progress', 'Blocked', 'Complete']
-const taskDetails = z.object({
+export const taskDetails = z.object({
   title: z.string().trim().min(1).max(160),
   description: z.string().trim().max(4000),
   deadline: z.iso.date(),
@@ -18,11 +18,11 @@ const taskChange = z.discriminatedUnion('action', [
   z.object({ action: z.literal('message'), kind: z.enum(['Comment', 'Flag']), text: z.string().trim().min(1).max(2000) })
 ])
 const scope = user => management(user) ? {} : { assignees: user.id }
-const activity = (user, kind, text) => ({
+export const activity = (user, kind, text) => ({
   kind, text, actor: user.id, actorName: user.name, at: new Date()
 })
 
-async function validateAssignees(ids) {
+export async function validateAssignees(ids) {
   must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null, role: { $ne: 'client' } }) === ids.length,
     422, 'Select active employees for this task.')
 }
