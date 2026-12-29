@@ -151,7 +151,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'overview'
           ? <Overview data={workspace} team={team} user={user} go={go} open={open} add={add} unreadAlerts={unreadAlerts} />
           : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} />
-          : selected === 'tasks' ? <Tasks key={page} user={user} team={team} taskId={routeId} go={go} />
+          : selected === 'tasks' ? <Tasks key={page} clients={workspace.clients} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')
             if (management(user) && (routeId === 'new' || (project && routeMode === 'edit'))) {
@@ -177,7 +177,8 @@ function Workspace({ user, onLogout, onProfile }) {
       </main>
     </div>
     {notice && <div className="toast" role="status">{notice}</div>}
-    {!alertNotice && handoffNotice && <div className="toast alert-toast">
+    {/* The content box already shows these files, so the notice would only cover it. */}
+    {!alertNotice && handoffNotice && selected !== 'calendar' && <div className="toast alert-toast">
       <p role="status"><strong>Files ready for {handoffNotice.stage}</strong><span>{handoffNotice.title} · {handoffNotice.count} {handoffNotice.count === 1 ? 'attachment' : 'attachments'}</span></p>
       <button className="button secondary" onClick={() => { dismissHandoff(handoffNotice); go('projects/' + handoffNotice.projectId); void load() }}>Open project</button>
       <button className="icon-button" aria-label="Dismiss handoff notification" onClick={() => dismissHandoff(handoffNotice)}><X size={17} /></button>

@@ -11,7 +11,7 @@ import { api, Badge, Dialog, Empty, formatDate, formatMonth, MonthPicker, Person
 import './content-calendar.css'
 
 const states = [['planned', 'Preparing'], ['ready', 'Ready to post'], ['partial', 'Partly posted'], ['posted', 'All posted']]
-const badgeFor = item => ({ planned: 'Preparing', ready: 'Ready to post', partial: contentState(item).label, posted: 'All posted' })[contentState(item).key]
+const badgeFor = item => ({ planned: contentState(item).label, ready: 'Ready to post', partial: contentState(item).label, posted: 'All posted' })[contentState(item).key]
 const shiftMonth = (month, by) => {
   const date = new Date(month + '-01T00:00:00Z')
   date.setUTCMonth(date.getUTCMonth() + by)
@@ -206,7 +206,7 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
   const canChangeFiles = item.canSubmit && !item.ready
   return <Dialog title={item.title} context={project} status={badgeFor(item)} close={close} busy={busy} className="cc-dialog cc-detail-dialog">
     <div className="detail-body cc-detail">
-      <p>{kindLabels[item.kind]} · {item.date ? formatDate(item.date) : 'In the content box'} · {itemClients(item).map(id => names[id] || 'Unknown client').join(', ')} · Added by {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}</p>
+      <p>{kindLabels[item.kind]} · {item.date ? formatDate(item.date) : 'In the content box'} · {itemClients(item).map(id => names[id] || 'Unknown client').join(', ')} · Added by {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}{item.source && ' · From ' + item.source.type + ' “' + item.source.title + '”'}</p>
 
       <section><h3>{item.isSet ? 'Set of ' + item.attachments.length + ' posts' : 'Files'}{item.isSet && <span>Post these together</span>}</h3>
         {item.attachments.length ? <MediaGallery item={item} canRemove={canChangeFiles} busy={busy}
@@ -218,9 +218,9 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
       {item.description && <section><h3>Description</h3><p className="cc-caption">{item.description}</p>
         <button type="button" className="text-button cc-copy" onClick={() => navigator.clipboard.writeText(item.description).then(() => setCopied(true), () => setError('Could not copy. Select the text instead.'))}><Copy size={15} />{copied ? 'Copied' : 'Copy description'}</button></section>}
 
-      {item.canSubmit && <div className="cc-ready-action">
+      {item.awaitingApproval && !manage ? <p className="cc-note">This will be ready for the social media team when the project review is approved.</p> : item.canSubmit && <div className="cc-ready-action">
         {item.ready ? <button type="button" className="button secondary" disabled={busy || posted > 0} onClick={() => ready(false)}><RotateCcw size={15} />Move back to preparing</button>
-          : <button type="button" className="button primary" disabled={busy || !item.attachments.length} onClick={() => ready(true)}><Check size={16} />Mark ready to post</button>}
+          : <button type="button" className="button primary" disabled={busy || !item.attachments.length} onClick={() => ready(true)}><Check size={16} />{item.awaitingApproval ? 'Approve and mark ready' : 'Mark ready to post'}</button>}
         {item.ready && posted > 0 && <small>Undo the posted platforms first to change the files.</small>}
       </div>}
 
@@ -332,6 +332,14 @@ export function ContentCalendar({ user, team, data: workspace }) {
     return () => window.removeEventListener('focus', refresh)
   }, [refresh])
 
+  // New files from projects and tasks appear on their own. Wait while someone is using the box, so cards do not move under the pointer.
+  const [inBox, setInBox] = useState(false)
+  useEffect(() => {
+    if (dragging || inBox) return
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 30_000)
+    return () => clearInterval(timer)
+  }, [refresh, dragging, inBox])
+
   const shown = data?.month === month ? data : null
   const projects = useMemo(() => workspace.projects.filter(project => project.status !== 'Complete' &&
     (manage || workspace.assignedProjectIds.includes(project._id))), [workspace, manage])
@@ -420,7 +428,7 @@ export function ContentCalendar({ user, team, data: workspace }) {
           onSelect={item => setDialog({ id: item.id })} onAdd={canPlan ? date => setDialog({ mode: 'form', date }) : undefined} />
       </>}
     </section>
-    {data && <ContentBox items={box} names={names} client={boxClient} setClient={setBoxClient} canAdd={canPlan} canArrange={canArrange}
+    {data && <ContentBox setInBox={setInBox} items={box} names={names} client={boxClient} setClient={setBoxClient} canAdd={canPlan} canArrange={canArrange}
       dragging={dragging} startDrag={startDrag} endDrag={endDrag} returnItem={item => { setDragging(null); void place(item, { date: null }) }}
       addFiles={files => { setNotice(''); setDialog({ mode: 'drop', files }) }} onSelect={item => setDialog({ id: item.id })} onSchedule={item => setDialog({ id: item.id, mode: 'schedule' })} />}
     </div>

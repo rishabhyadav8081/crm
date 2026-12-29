@@ -1068,3 +1068,4 @@ dialog > .form-grid .dialog-actions { padding-top: 12px; border-top: 1px solid #
   .assignment-start { width: 100%; justify-content: center; }
   .team-row > .team-member-controls { grid-column: 2; justify-content: flex-start; width: 100%; gap: 8px; }
 }
+.alert-toast p, .alert-toast p span { color: #fff; }

@@ -6,6 +6,7 @@ import { assignments, billBalance, billPaid, contributorSubmitted, currentHandof
 import { Budget, CampaignPlan, User, WorkflowTemplate, records } from './db.js'
 import { accountsAccess, administrator, management, must } from './access.js'
 import { streamInvoice } from './invoice.js'
+import { handoffContent, releasesContent, saveWithContent } from './content-handoff.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const date = z.iso.date()
@@ -292,6 +293,8 @@ export function mountWorkspace(app) {
     const current = await model.findOne(filter)
     must(current, 404, 'Record not found.')
     let update
+    let content = []
+    let release = false
     if (section === 'bills' && Object.hasOwn(req.body || {}, 'payment')) {
       const { payment, version } = z.object({ payment: paymentDetails, version: z.iso.datetime() }).parse(req.body)
       const balance = billBalance(current)
@@ -337,6 +340,7 @@ export function mountWorkspace(app) {
       const submission = handoffHistory(req, filter, current.status)
       Object.assign(submission.history, { contributionStep: step, contributionId: substageId, action: contribution.title ? 'Submitted ' + contribution.title : 'Submitted assigned work' })
       update = { $set: { stepStartedAt: current.stepStartedAt || new Date() }, $push: submission }
+      content = handoffContent({ project: current.toObject(), user: req.user, body: req.body, attachments: submission.history.attachments, part: contribution.title })
     } else if (section === 'projects' && current.workflow?.length && req.body?.handoff === true) {
       const { step, version } = z.object({ step: z.number().int().nonnegative(), version: z.iso.datetime() }).parse(req.body)
       const active = current.workflow[current.step]
@@ -354,6 +358,8 @@ export function mountWorkspace(app) {
         $set: { step: next, status, stepStartedAt: null },
         $push: handoffHistory(req, filter, status, active.label, current.workflow[next]?.assignee)
       }
+      content = handoffContent({ project: current.toObject(), user: req.user, body: req.body, attachments: update.$push.history.attachments })
+      release = releasesContent(current.toObject())
     } else if (Object.hasOwn(req.body || {}, 'status')) {
       const { status } = z.object({ status: z.string() }).parse(req.body)
       let decisionFields = {}
@@ -374,6 +380,10 @@ export function mountWorkspace(app) {
         if (recipient) await validateWorkflow([{ assignee: recipient }])
         projectHistory = handoffHistory(req, filter, status, current.status, recipient)
         decisionFields.stepStartedAt = null
+        if (forward) {
+          content = handoffContent({ project: current.toObject(), user: req.user, body: req.body, attachments: projectHistory.history.attachments })
+          release = releasesContent(current.toObject())
+        }
       } else if (section === 'purchases') {
         must(administrator(req.user), 403, 'Only an administrator can decide purchase requests.')
         const decision = purchaseDecision.parse(req.body)
@@ -456,7 +466,9 @@ export function mountWorkspace(app) {
       filter.updatedAt ??= current.updatedAt
       update = { $set: data }
     }
-    const saved = await model.findOneAndUpdate(filter, update, { new: true, runValidators: true })
+    const saved = section === 'projects'
+      ? await saveWithContent({ model, filter, update, project: current.toObject(), items: content, release })
+      : await model.findOneAndUpdate(filter, update, { new: true, runValidators: true })
     must(saved, 409, filter['voiceMessages.19']
       ? 'The project changed or reached its voice message limit. Refresh and try again, or send the written update alone.'
       : 'This record changed. Reload and try again.')

@@ -2,7 +2,7 @@ import { assignments } from '../../shared/workspace.js'
 import { isSocialManager } from '../../shared/content-calendar.js'
 import { must } from './access.js'
 import { calendarClientScope, calendarMemberProjects } from './content-calendar-scope.js'
-import { calendarMonthBounds, readCalendarBox, readCalendarMonth } from './content-calendar-reader.js'
+import { calendarMonthBounds, readCalendarBox, readCalendarMonth, readCalendarSource } from './content-calendar-reader.js'
 import { createCalendarStore } from './content-calendar-store.js'
 import { createCalendarTargets } from './content-calendar-targets.js'
 
@@ -10,8 +10,8 @@ const fields = `client workflow ${assignments.join(' ')}`
 const maxItems = 5000
 
 // Models and the authenticated user must be supplied by the server.
-export function createCalendarDatabase({ Item, Project, Client, User, Target }) {
-    const store = createCalendarStore({ Item, Project, clientScope: user => calendarClientScope(user, { Project, Client }), socialCandidates: ids => User.find({ _id: { $in: ids } }).select('_id active deletedAt role specialty').lean() })
+export function createCalendarDatabase({ Item, Task, Project, Client, User, Target }) {
+    const store = createCalendarStore({ Item, Task, Project, clientScope: user => calendarClientScope(user, { Project, Client }), socialCandidates: ids => User.find({ _id: { $in: ids } }).select('_id active deletedAt role specialty').lean() })
     const loadProjects = ids => ids.length ? Project.find({ _id: { $in: ids } }).select(fields).lean() : []
     const loadClientScope = user => calendarClientScope(user, { Project, Client })
     // Management has no extra filter. Returns null for people who cannot use the calendar.
@@ -38,5 +38,10 @@ export function createCalendarDatabase({ Item, Project, Client, User, Target }) 
         if (!visible) return []
         return readCalendarBox(user, { loadItems: () => find({ date: null, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content is waiting in the box.'), loadProjects, loadClientScope })
     }
-    return { store, readMonth, readBox, targets: createCalendarTargets({ Target, Client, Item }) }
+    const readSource = async (user, type, id) => {
+        const visible = await visibleTo(user)
+        if (!visible) return []
+        return readCalendarSource(user, { loadItems: () => find({ 'source.type': type, 'source.id': id, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content.'), loadProjects, loadClientScope })
+    }
+    return { store, readMonth, readBox, readSource, targets: createCalendarTargets({ Target, Client, Item }) }
 }

@@ -44,6 +44,12 @@ Images, videos, audio and PDFs can be viewed or played in the CRM. A set is show
 
 Uploaded content is ready immediately. Files go to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access.
 
+### Files from projects and tasks
+
+When an editor or designer submits files on a project, the files also go to the content box under the project's name. Files from shoot, description and script stages are left out, and the person submitting can untick **Send to the content box**. If the project still has a stage with "review" or "approval" in its name, the content shows **Waiting for approval** and becomes ready when that stage is passed.
+
+On a task, the assigned editor or designer selects **Send files**. They arrive under the task's name and are ready immediately, because tasks have no approval step. This applies to staff whose job title mentions editing, design, graphics, creative, motion or animation.
+
 ### Schedule and post
 
 Staff whose job title contains "Social Media" or "SMM" see all ready content. They filter the box by client and drag content onto a date, or use its schedule button on a phone. They then add the description and choose platforms. Scheduled content can be dragged to another date or back to the box until part of it is posted.

@@ -50,12 +50,17 @@ export const WorkflowTemplate = mongoose.model('WorkflowTemplate', new Schema({
 }, timestamps))
 
 const taskSchema = new Schema({
-  title: String, description: String, deadline: String, owner: String,
+  title: String, description: String, deadline: String, client: String, owner: String,
   assignees: [String], status: String, revision: { type: Number, default: 0 },
   activity: [{ kind: String, text: String, actor: String, actorName: String, at: Date }]
 }, timestamps)
 taskSchema.index({ assignees: 1, createdAt: -1 })
 export const Task = mongoose.model('Task', taskSchema)
+
+// Remembers which project a file was uploaded for, so a pasted link can never pass as one of our uploads.
+export const DriveUpload = mongoose.model('DriveUpload', new Schema({
+  fileId: { type: String, unique: true }, target: String, owner: String
+}, timestamps))
 
 export const Budget = mongoose.model('Budget', new Schema({
   month: { type: String, unique: true }, amount: Number,
@@ -83,7 +88,7 @@ export async function connect(uri) {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000
   })
-  await Promise.all([User, Session, Budget, Alert, WorkflowTemplate, Task, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
+  await Promise.all([User, Session, Budget, Alert, WorkflowTemplate, Task, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
   return mongoose.connection.name
 }
 

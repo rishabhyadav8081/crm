@@ -7,7 +7,7 @@ import { must } from './access.js'
 import { createCalendarDatabase } from './content-calendar-database.js'
 import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 import { mountContentCalendarRoutes } from './content-calendar-routes.js'
-import { User, records } from './db.js'
+import { Task, User, records } from './db.js'
 import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUploadName, openDriveFile, openDriveThumbnail } from './drive-uploads.js'
 
 const version = z.number().int().nonnegative()
@@ -21,8 +21,8 @@ const linkInput = z.object({ name: z.string().trim().min(1).max(200),
   url: z.string().trim().max(1000).refine(isDriveLink, 'Enter a Google Drive file or folder link.') }).strict()
 
 export function mountContentCalendar(app) {
-  const { store, targets, readMonth, readBox } = createCalendarDatabase({
-    Item: CalendarItem, Target: MonthlyTarget, User, Project: records.projects, Client: records.clients
+  const { store, targets, readMonth, readBox, readSource } = createCalendarDatabase({
+    Item: CalendarItem, Task, Target: MonthlyTarget, User, Project: records.projects, Client: records.clients
   })
   // Names are included because an assigned social manager may not have the project in their workspace.
   async function monthWithNames(user, month) {
@@ -41,6 +41,14 @@ export function mountContentCalendar(app) {
 
   app.post('/api/content-calendar/box', async (req, res) => {
     res.status(201).json(await store.createInBox(req.user, req.body))
+  })
+
+  // Everything that was sent from one task, with the client list needed to send more.
+  app.get('/api/content-calendar/source/task/:id', async (req, res) => {
+    const taskId = z.string().regex(/^[a-f\d]{24}$/).parse(req.params.id)
+    const [items, clients] = await Promise.all([readSource(req.user, 'task', taskId),
+      ['admin', 'manager', 'staff'].includes(req.user.role) ? records.clients.find().select('title').sort({ title: 1 }).lean() : []])
+    res.json({ items, clients })
   })
 
   const path = '/api/content-calendar/:id'
@@ -70,7 +78,13 @@ export function mountContentCalendar(app) {
     res.json(await store.claim(req.user, req.params.id, version, claimed))
   })
   app.put(path + '/box-ready', async (req, res) => {
-    res.json(await store.finishBoxUpload(req.user, req.params.id))
+    const { finished, ...receipt } = await store.finishBoxUpload(req.user, req.params.id)
+    if (finished?.source?.type === 'task') {
+      const count = finished.attachments.length
+      await Task.updateOne({ _id: finished.source.id }, { $push: { activity: { kind: 'Files', actor: req.user.id, actorName: req.user.name, at: new Date(),
+        text: finished.title + (count > 1 ? ' (set of ' + count + ')' : '') + ' was sent to the content box.' } } })
+    }
+    res.json(receipt)
   })
   // Pasted links open with the viewer's own Drive access. They are never fetched with the team's credentials.
   app.post(path + '/links', async (req, res) => {

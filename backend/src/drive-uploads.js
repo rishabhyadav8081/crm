@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { hasActiveProjectWork } from '../../shared/workspace.js'
 import { must } from './access.js'
-import { records } from './db.js'
+import { DriveUpload, records } from './db.js'
 
 const chunkSize = 4 * 1024 * 1024
 const id = z.string().regex(/^[a-f\d]{24}$/)
@@ -200,17 +200,20 @@ export function mountDriveUploads(app) {
     res.json({ enabled, folderUrl: /^[\w-]+$/.test(folderId || '') ? 'https://drive.google.com/drive/folders/' + folderId : null,
       chunkSize })
   })
-  const attached = ({ name, url }) => ({ attachment: { name, url } })
+  async function attached(req, { name, url, fileId }) {
+    await DriveUpload.updateOne({ fileId }, { $setOnInsert: { target: 'project:' + req.params.id, owner: req.user.id } }, { upsert: true })
+    return { attachment: { name, url } }
+  }
   app.post(path, async (req, res) => {
     must(settings().enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
     const file = uploadDetails.parse(req.body)
     const project = await checkOwner(req.params.id, req.user, file.version)
     const started = await beginDriveUpload({ file, target: 'project:' + req.params.id, owner: req.user.id,
       nameFor: key => driveUploadName(project, file.name, key) })
-    res.status(201).json(started.saved ? attached(started.saved) : started)
+    res.status(201).json(started.saved ? await attached(req, started.saved) : started)
   })
   app.put(path + '/:key', driveChunk, async (req, res) => {
     res.json(await continueDriveUpload(req, { target: 'project:' + req.params.id,
-      authorize: file => checkOwner(req.params.id, req.user, file.version), finish: async saved => attached(saved) }))
+      authorize: file => checkOwner(req.params.id, req.user, file.version), finish: saved => attached(req, saved) }))
   })
 }

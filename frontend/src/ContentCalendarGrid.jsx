@@ -25,6 +25,7 @@ export function contentState(item) {
   const { posted, total, status } = postingSummary(item.destinations)
   if (status === 'posted') return { key: 'posted', label: 'All posted' }
   if (status === 'partial') return { key: 'partial', label: posted + ' of ' + total + ' posted' }
+  if (item.awaitingApproval) return { key: 'planned', label: 'Waiting for approval' }
   return item.ready ? { key: 'ready', label: 'Ready to post' } : { key: 'planned', label: 'Preparing' }
 }
 
@@ -35,7 +36,7 @@ function Card({ item, clientNames, onSelect, startDrag, endDrag }) {
   return <button type="button" className={'cc-item cc-' + state.key} onClick={() => onSelect(item)}
     draggable={Boolean(startDrag && item.canSchedule && !item.locked)} onDragStart={event => startDrag(event, item)} onDragEnd={endDrag}>
     <MediaCollage item={item} compact />
-    <span className="cc-title"><Icon size={14} aria-hidden="true" />{item.title}</span>
+    <span className="cc-title">{!item.attachments.length && <Icon size={14} aria-hidden="true" />}{item.title}</span>
     {item.isSet && <span className="cc-set"><Layers size={12} aria-hidden="true" />Set of {item.attachments.length}</span>}
     <span className="cc-clients">{names.join(', ')}</span>
     <span className="cc-state">{state.label}</span>

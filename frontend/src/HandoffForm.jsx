@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Mic, Square, Upload } from 'lucide-react'
 
+import { awaitsApproval, isContentMaker, isShootStage } from '../../shared/content-calendar.js'
+import { PostMode } from './ContentBox.jsx'
 import { HandoffFiles } from './HandoffFiles.jsx'
 
 const UploadTest = import.meta.env.DEV ? React.lazy(() => import('./UploadTest.jsx')) : null
@@ -18,7 +20,10 @@ function encode(file) {
   })
 }
 
-export function HandoffForm({ project, label, actions, onSubmit, busy, contributor }) {
+export function HandoffForm({ project, label, actions, onSubmit, busy, contributor, user }) {
+  const [sendToBox, setSendToBox] = useState(true)
+  const [mode, setMode] = useState('')
+  const offersBox = user.role === 'staff' && isContentMaker(user.specialty) && !isShootStage(project.status)
   const [attachments, setAttachments] = useState([])
   const [pendingFiles, setPendingFiles] = useState(false)
   const [note, setNote] = useState('')
@@ -93,12 +98,15 @@ export function HandoffForm({ project, label, actions, onSubmit, busy, contribut
     const index = Number(event.nativeEvent.submitter?.value ?? actions.length - 1)
     if (submitting.current || busy || pendingFiles || !note.trim() || recording || connecting || !actions[index]) return
     const [action] = actions[index]
+    const choosesMode = offersBox && sendToBox && attachments.length > 1
+    if (choosesMode && !mode) { setError('Choose whether these files are a set or single posts.'); return }
     submitting.current = true
     setEncoding(true)
     setError('')
     try {
       const audio = voice ? await encode(voice) : undefined
-      await onSubmit({ ...(typeof action === 'string' ? { status: action } : action), note: note.trim(), voice: audio, attachments })
+      await onSubmit({ ...(typeof action === 'string' ? { status: action } : action), note: note.trim(), voice: audio, attachments,
+        ...(offersBox ? { contentBox: { send: sendToBox, isSet: choosesMode && mode === 'set' } } : {}) })
     } catch (problem) { if (mounted.current) setError(problem.message) }
     finally {
       submitting.current = false
@@ -113,6 +121,11 @@ export function HandoffForm({ project, label, actions, onSubmit, busy, contribut
         placeholder="Add the details the next person needs." rows={4} disabled={encoding || busy} />
     </label>
     <HandoffFiles project={project} attachments={attachments} setAttachments={setAttachments} setPending={setPendingFiles} disabled={encoding || busy} />
+    {offersBox && attachments.length > 0 && <div className="handoff-box">
+      <label><input type="checkbox" checked={sendToBox} disabled={encoding || busy} onChange={event => setSendToBox(event.target.checked)} />
+        <span><strong>Send to the content box</strong>{awaitsApproval(project) ? 'The social media team can post these files once the review is approved.' : 'The social media team can post these files straight away.'}</span></label>
+      {sendToBox && attachments.length > 1 && <PostMode count={attachments.length} mode={mode} setMode={value => { setMode(value); setError('') }} />}
+    </div>}
     {UploadTest && <details>
       <summary>Try the upload test (local only)</summary>
       <React.Suspense fallback={<p>Loading upload test…</p>}><UploadTest /></React.Suspense>
