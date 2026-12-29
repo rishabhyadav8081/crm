@@ -301,7 +301,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
       ? [{ label, assignee: record[assignments[position]], position }] : [])
     : null
   const path = legacyPath?.length ? {
-    workflow: legacyPath, status: record.status, stepStartedAt: record.stepStartedAt,
+    workflow: legacyPath, status: record.status, stepStartedAt: record.stepStartedAt, history: record.history,
     step: legacyPath.filter(step => step.position < index).length
   } : null
   const workflow = record.workflow?.length ? record : path
@@ -389,8 +389,11 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
     </section>}
     {actions.length > 0 && <HandoffForm contributor={Boolean(myContribution)} project={record} key={record.step + ':' + record.status + ':' + (myContribution ? substageKey(myContribution) : 'handoff')} label={myContribution?.title || record.status} actions={actions} onSubmit={advance} busy={working} />}
     {error && <p className="error" role="alert">{error}</p>}
-    {!!record.history?.length && <section className="panel project-handoffs">
-      <h2>Activity</h2>
+    {workflow && <section className="panel project-workflow">
+      <h2>Working pipeline</h2><WorkflowPath record={workflow} team={team} />
+    </section>}
+    {!!record.history?.length && <details className="panel project-handoffs">
+      <summary>Activity history <span>{record.history.length}</span></summary>
       <ol>{[...record.history].reverse().map((entry, index) => <li key={entry.voiceKey || entry.at + ':' + index}>
         <strong>{entry.fromStep ? entry.fromStep + ' completed → ' + entry.status : entry.action ? entry.status + ' · ' + entry.action : entry.status}</strong>
         <div className="project-activity-meta"><Person team={team} id={entry.actorId} fallback={entry.actor} />
@@ -401,10 +404,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
         {entry !== assignment && entry.voiceKey && voiceMessage(entry)}
         {entry !== assignment && <DriveFiles files={entry.attachments} />}
       </li>)}</ol>
-    </section>}
-    {workflow && <section className="panel project-workflow">
-      <h2>Working pipeline</h2><WorkflowPath record={workflow} team={team} />
-    </section>}
+    </details>}
   </article>
   const isBill = section === 'bills'
   const detailFields = fields.filter(([key, , type, optional]) =>

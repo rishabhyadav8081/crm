@@ -756,55 +756,81 @@ dialog > .form-grid .dialog-actions { padding-top: 12px; border-top: 1px solid #
 .workflow-template-body { display: grid; gap: 10px; margin-top: 10px; }
 
 
+/* Vertical project flowchart with split/merge connectors for parallel assignments. */
 .workflow-path {
-  --pipe-joint: #e6d8cf;
-  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(160px, 1fr);
-  align-items: start; gap: 16px; list-style: none; margin: 0; padding: 2px 1px 8px;
-  overflow-x: auto; overscroll-behavior-inline: contain;
+  --flow-line: #cbbeb5;
+  display: grid; gap: 0; list-style: none; margin: 0; padding: 14px 0 4px;
 }
-.workflow-path > li { position: relative; min-width: 0; }
-.workflow-path > li:not(:last-child)::after {
-  content: ''; position: absolute; top: 14px; inset-inline-start: calc(100% - 6px);
-  width: 28px; height: 12px; border-radius: 10px;
-  background: linear-gradient(#d9c7ba, #f1e5da 38%, #ddcbbf);
+.workflow-path > li { display: grid; justify-items: center; min-width: 0; }
+.workflow-node {
+  width: min(100%, 325px); display: grid; gap: 9px;
+  padding: 13px 15px; border: 1px solid #e8e1dc; border-radius: 10px; background: #fff;
+  min-width: 0; overflow-wrap: anywhere;
 }
-.workflow-pipe-node {
-  position: relative; z-index: 1; display: flex; align-items: center; gap: 6px;
-  min-height: 40px; padding: 6px 9px; border-radius: 22px; border: 1px solid #e7d8ce;
-  background: linear-gradient(#fffaf6, #f4ebe3); color: #49352c;
-}
+.workflow-node-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .workflow-marker {
   display: grid; place-items: center; flex: none; width: 23px; height: 23px;
-  border-radius: 50%; background: #eaddd3; color: #755244; font-size: .72rem; font-weight: 700;
+  border-radius: 50%; background: #f0ebe7; color: #88776d;
 }
-.workflow-stage { font-size: .84rem; overflow-wrap: anywhere; }
-.workflow-path > .current > .workflow-pipe-node { background: linear-gradient(#a85a39, #864127); border-color: #864127; color: white; }
-.workflow-path > .current .workflow-marker { background: #fff0e7; color: #803a24; }
-.workflow-path > .complete .workflow-marker { background: #e4ece3; color: #40684c; }
-.workflow-pipe-meta { display: grid; gap: 4px; padding: 8px 10px 0; color: #6b574e; font-size: .78rem; overflow-wrap: anywhere; }
-.workflow-pipe-meta .avatar { width: 21px; height: 21px; flex: none; }
-.workflow-state { font-size: .74rem; }
-.workflow-path > .current .workflow-state { color: #8b3b20; font-weight: 700; }
-.workflow-branches { list-style: none; margin: 0 0 0 18px; padding: 8px 0 0 13px; }
-.workflow-branches > li {
-  position: relative; display: grid; gap: 2px; padding: 6px 8px; margin-bottom: 5px;
-  border: 1px solid #ede2da; border-radius: 7px; background: #fcf8f5;
-  font-size: .77rem; overflow-wrap: anywhere;
+.workflow-stage { font-size: .9rem; flex: 1; min-width: 0; }
+.workflow-owner { color: #655750; font-size: .82rem; padding: 6px 8px; border-radius: 7px; background: #f8f6f4; }
+.workflow-owner .avatar, .workflow-branch-card .avatar { width: 22px; height: 22px; flex: none; }
+.workflow-state { font-size: .72rem; font-weight: 650; color: #776b64; }
+.workflow-path > .current > .workflow-node, .workflow-branches > .current > .workflow-branch-card {
+  border-color: #c46d42; background: #fffbf7; box-shadow: 0 0 0 2px #f9e2d3;
 }
-.workflow-branches > li::before {
-  content: ''; position: absolute; inset-inline-start: -14px; top: -9px;
-  width: 13px; height: 22px; border: solid var(--pipe-joint); border-width: 0 0 2px 2px;
-  border-bottom-left-radius: 7px;
+.current > .workflow-node .workflow-owner { background: #fae5d6; color: #843d21; font-weight: 700; }
+.current > .workflow-node .workflow-marker { background: #a64c27; color: white; }
+.current > .workflow-node .workflow-state, .workflow-branches > .current .workflow-state { color: #93401e; }
+.complete > .workflow-node .workflow-marker { background: #e6f1e8; color: #39734a; }
+.complete > .workflow-node .workflow-state, .workflow-branches > .complete .workflow-state { color: #39734a; }
+.workflow-connector { display: grid; place-items: end center; height: 32px; position: relative; color: #aa998e; }
+.workflow-connector::before { content: ''; position: absolute; width: 1px; height: 23px; top: 0; left: 50%; background: var(--flow-line); }
+.workflow-connector svg { position: relative; background: white; }
+.workflow-branch-scroll { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; padding: 0 2px; }
+.workflow-branches {
+  display: grid; grid-template-columns: repeat(var(--branch-count), minmax(140px, 1fr));
+  gap: 14px; width: max(100%, calc(var(--branch-count) * 140px + (var(--branch-count) - 1) * 14px)); max-width: none;
+  margin: 0; padding: 25px 0; list-style: none; position: relative;
 }
-.workflow-branches > li:not(:last-child)::after {
-  content: ''; position: absolute; inset-inline-start: -14px; top: 13px; bottom: -7px;
-  width: 2px; background: var(--pipe-joint);
+.workflow-branches::before, .workflow-branches::after {
+  content: ''; position: absolute; left: 50%; height: 13px; width: 1px; background: var(--flow-line);
 }
-.workflow-branches small, .workflow-branches summary { color: #6b574e; }
-.workflow-branches .complete small { color: #40684c; }
-.workflow-branches summary { cursor: pointer; font-size: .72rem; }
+.workflow-branches::before { top: 0; }
+.workflow-branches::after { bottom: 0; }
+.workflow-branches > li { min-width: 0; display: flex; position: relative; }
+.workflow-branches > li::before, .workflow-branches > li::after {
+  content: ''; position: absolute; left: -7px; right: -7px; height: 13px;
+  border-color: var(--flow-line); border-style: solid; border-width: 0; background: linear-gradient(var(--flow-line), var(--flow-line)) center / 1px 100% no-repeat;
+}
+.workflow-branches > li::before { top: -13px; border-top-width: 1px; }
+.workflow-branches > li::after { bottom: -13px; border-bottom-width: 1px; }
+.workflow-branches > li:first-child::before, .workflow-branches > li:first-child::after { left: 50%; background-position: left; }
+.workflow-branches > li:last-child::before, .workflow-branches > li:last-child::after { right: 50%; background-position: right; }
+.workflow-branches > li:only-child::before, .workflow-branches > li:only-child::after { width: 1px; border: 0; }
+.workflow-branch-card {
+  width: 100%; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 12px;
+  border: 1px solid #e8e1dc; border-radius: 8px; background: #fff; font-size: .78rem; overflow-wrap: anywhere;
+}
+.workflow-branch-card .person { font-size: .76rem; }
+.workflow-branches summary { cursor: pointer; color: #776b64; font-size: .72rem; }
 .workflow-branches p { margin: 4px 0 0; white-space: pre-wrap; }
-
+.workflow-finish .workflow-node { display: flex; align-items: center; justify-content: center; width: min(100%, 230px); color: #776b64; background: #f8f6f4; font-size: .85rem; }
+.workflow-finish.complete .workflow-node { color: #39734a; background: #eef7ef; border-color: #c8dfca; }
+.project-handoffs > summary { cursor: pointer; font-weight: 650; font-size: .85rem; color: #655750; }
+.project-handoffs > summary > span { margin-left: 6px; color: #8b7c72; font-weight: 500; }
+.project-handoffs[open] > summary { margin-bottom: 8px; }
+.handoff-attachments { margin-top: 7px; min-width: 0; max-width: 100%; }
+.handoff-attachments > summary { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; border: 1px solid #e5d9d0; padding: 5px 9px; border-radius: 6px; font-size: .77rem; color: #873d29; background: #fff; }
+.handoff-attachments .handoff-file-list { margin-top: 6px; }
+.handoff-attachments .handoff-file-list li { border: 0; padding: 4px 0; }
+.handoff-attachments .handoff-file-list a { min-width: 0; max-width: 100%; }
+.handoff-attachments .handoff-file-list a svg { flex: none; }
+.handoff-attachments .handoff-file-list a span { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 480px) {
+  .workflow-node { padding: 11px; }
+  .workflow-branches { grid-template-columns: repeat(var(--branch-count), minmax(110px, 1fr)); width: max(100%, calc(var(--branch-count) * 110px + (var(--branch-count) - 1) * 14px)); }
+}
 /* Keep narrow layouts inside the viewport; only detailed comparison tables and
    workflow paths may scroll horizontally, inside their own containers. */
 @media (max-width: 960px) {

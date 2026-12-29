@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ExternalLink, Upload } from 'lucide-react'
+import { ExternalLink, Paperclip, Upload } from 'lucide-react'
 import { isDriveLink } from '../../shared/drive-links.js'
 import { api } from './ui.jsx'
 
@@ -7,9 +7,12 @@ const maxAttachments = 25
 
 export function DriveFiles({ files }) {
   if (!files?.length) return null
-  return <ul className="handoff-file-list">{files.map(file => <li key={file.url}>
-    <a href={file.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />{file.name}</a>
-  </li>)}</ul>
+  return <details className="handoff-attachments">
+    <summary><Paperclip size={15} aria-hidden="true" />{files.length} {files.length === 1 ? 'file' : 'files'}</summary>
+    <ul className="handoff-file-list">{files.map(file => <li key={file.url}>
+      <a href={file.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden="true" /><span title={file.name}>{file.name}</span></a>
+    </li>)}</ul>
+  </details>
 }
 
 async function sendChunk(path, file, row, offset, size, signal) {
