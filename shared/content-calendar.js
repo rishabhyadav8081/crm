@@ -1,0 +1,31 @@
+// Shared content calendar state helpers. These do not perform authorization.
+export function postingSummary(destinations) {
+        if (!Array.isArray(destinations)) throw new TypeError('destinations must be an array')
+        const total = destinations.length
+        const posted = destinations.filter(destination => destination.status === 'posted').length
+        const status = total === 0 ? 'unplanned' : posted === 0 ? 'pending' : posted === total ? 'posted' : 'partial'
+        return { total, posted, remaining: total - posted, status }
+}
+
+// A destination is a client/platform pair within an item.
+export function destinationKey(destination) {
+        return `${destination.clientId}:${destination.platform.trim().toLowerCase()}`
+}
+
+export function hasDuplicateDestinations(destinations) {
+        const keys = destinations.map(destinationKey)
+        return new Set(keys).size !== keys.length
+}
+
+// Authorization and optimistic concurrency are the caller's responsibility.
+export function updatePostingStatus(destinations, target, status, actorId, at, ready) {
+        if (!['pending', 'posted'].includes(status)) throw new Error('Invalid posting status')
+        if (status === 'posted' && !ready) throw new Error('Content is not ready')
+        if (!actorId || !Number.isFinite(Date.parse(at))) throw new Error('Actor and timestamp are required')
+        const key = destinationKey(target)
+        if (destinations.filter(destination => destinationKey(destination) === key).length !== 1) throw new Error('Destination must be unique')
+        const change = { status, actorId, at }
+        return destinations.map(destination => destinationKey(destination) !== key || destination.status === status ? destination : Object.assign({}, destination, { status, history: (destination.history || []).concat(change) }))
+}
+// Count each item once per client, even when it has several platform destinations.
+export function monthlyClientProgress(items, clientId, month, targets) { if (!Array.isArray(items) || !clientId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !['video', 'graphic'].every(kind => Number.isInteger(targets?.[kind]) && targets[kind] >= 0)) throw new Error('Invalid monthly progress input'); const result = Object.fromEntries(['video', 'graphic'].map(kind => [kind, { target: targets[kind], scheduled: 0, ready: 0, posted: 0, remainingToTarget: targets[kind] }])); for (const item of items) { const entry = result[item.kind]; if (!entry || !item.date?.startsWith(month + '-')) continue; const destinations = (item.destinations || []).filter(value => value.clientId === clientId); if (!destinations.length) continue; entry.scheduled++; if (item.ready) entry.ready++; if (item.ready && destinations.every(value => value.status === 'posted')) entry.posted++ } for (const entry of Object.values(result)) entry.remainingToTarget = Math.max(0, entry.target - entry.posted); return result }

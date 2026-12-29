@@ -27,7 +27,7 @@ Stop the old CRM before running `npm run connect:atlas`. This one-time command c
 
 ## Google Drive handoff files
 
-On a project you currently own, open **Submit your step → Handoff files**. Attach an existing Google Drive file or folder with a descriptive name, or choose/drop files and click **Upload to Drive** after automatic uploads are configured. Write the handoff note and pass the step. The next owner sees the links in the project and receives an in-app notice while the CRM is open. The links stay in the project's activity history.
+On a project you currently own, open **Submit your step → Handoff files**. Attach an existing Google Drive file or folder with a descriptive name, or choose or drop multiple files to start uploading automatically when Drive is configured. Write the handoff note and pass the step. The next owner sees the links in the project and receives an in-app notice while the CRM is open. The links stay in the project's activity history.
 
 ### Set up direct uploads
 
@@ -46,4 +46,12 @@ On a project you currently own, open **Submit your step → Handoff files**. Att
 
 6. Restart the backend and refresh the CRM. As the current Shoot assignee, upload a small test clip, pass the step, and check that the next staff member can open the Drive link. Before using cloud hosting or a reverse proxy, verify it allows requests of at least 4 MiB on the Drive upload route.
 
-Files upload in chunks to the configured folder and are named using the project, step, a unique reference, and the original filename. A file can be up to 20 GB. Keep the page open while uploading. If a chunk is interrupted, click **Upload to Drive** again to resume in the same page while the backend is still running. If you reload or the backend restarts, find completed files in Drive and attach their links or select the remaining files again. Removing an attachment from the handoff leaves the uploaded file in Drive. Drive permissions control who can open the links.
+Files upload in chunks to the configured folder and are named using the project, step, a unique reference, and the original filename. The CRM does not impose a per-file size or format cap. Drive limits and available storage still apply. A handoff can contain up to 25 files and links combined. For each file the progress bar shows the bytes acknowledged by Drive, with an estimated time remaining after the first confirmed chunk. Keep the page open while uploading. If a chunk is interrupted, click **Retry upload** to resume in the same page while the backend is still running. If you reload or the backend restarts, find completed files in Drive and attach their links or select the remaining files again. Removing an attachment from the handoff leaves the uploaded file in Drive. Drive permissions control who can open the links.
+
+## Local upload test
+
+Run `npm ci` and `npm run dev`, then open [the test page](http://127.0.0.1:5173/upload-test.html). It needs no login, API server, database or Google credentials. In a running development CRM, open a project with an active assignment and expand **Try the upload test (local only)** in the submission form. The test is not part of the production build.
+
+Choose or drop files. Switch between assigned uploader, project member and no project access to try the UI. Both project roles can upload in the test. Live handoff submissions remain limited to authorized active workers. These roles are a simulation, not a security boundary. There is no network upload. The test reads one 4 MiB chunk at a time and estimates remaining local read time, not network time. It keeps file references until the page reloads or the component unmounts. The local test has no size, type or count cap. Use sample files only. Preview depends on the browser's support for the file format. Unsupported types remain downloadable.
+
+For a future live integration, keep Drive credentials on the server. Do not authorize downloads using just a client-provided Drive URL. Record the uploaded file ID against the project and handoff on the server, then check current project membership and file ownership on every preview and download. Recent project summaries are not file grants. Keep the backing folder private and support byte ranges for media playback.

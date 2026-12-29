@@ -6,11 +6,10 @@ import { must } from './access.js'
 import { records } from './db.js'
 
 const chunkSize = 4 * 1024 * 1024
-const uploadLimit = 20 * 1024 ** 3
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const uploadDetails = z.object({
   name: z.string().trim().min(1).max(255),
-  size: z.number().int().positive().max(uploadLimit),
+  size: z.number().int().nonnegative(),
   type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/).max(100),
   version: z.iso.datetime()
 })
@@ -68,7 +67,7 @@ export function mountDriveUploads(app) {
   app.get('/api/handoff-drive', (_req, res) => {
     const { enabled, folderId } = settings()
     res.json({ enabled, folderUrl: /^[\w-]+$/.test(folderId || '') ? 'https://drive.google.com/drive/folders/' + folderId : null,
-      chunkSize, uploadLimit })
+      chunkSize })
   })
   app.post(path, async (req, res) => {
     const config = settings()
@@ -83,6 +82,18 @@ export function mountDriveUploads(app) {
     sessions.set(key, session)
     try {
       const accessToken = await googleToken(config)
+      // A zero-byte file has no chunks. Create it with metadata only.
+      if (file.size === 0) {
+        const response = await driveRequest('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, parents: [config.folderId], mimeType: file.type })
+        })
+        must(response.ok, 503, 'Drive could not create the empty file.')
+        const saved = await response.json()
+        must(/^[\w-]+$/.test(saved.id || ''), 503, 'Drive did not confirm the saved file.')
+        sessions.delete(key)
+        return res.status(201).json({ attachment: { name, url: 'https://drive.google.com/file/d/' + saved.id + '/view' } })
+      }
       const response = await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink', {
         method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json',
           'X-Upload-Content-Type': file.type, 'X-Upload-Content-Length': String(file.size) },

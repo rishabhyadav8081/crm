@@ -3,6 +3,8 @@ import { ArrowRight, Mic, Square, Upload } from 'lucide-react'
 
 import { HandoffFiles } from './HandoffFiles.jsx'
 
+const UploadTest = import.meta.env.DEV ? React.lazy(() => import('./UploadTest.jsx')) : null
+
 const limit = 512 * 1024
 const audioTypes = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/x-m4a']
 const recordingTypes = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
@@ -111,6 +113,10 @@ export function HandoffForm({ project, label, actions, onSubmit, busy, contribut
         placeholder="Add the details the next person needs." rows={4} disabled={encoding || busy} />
     </label>
     <HandoffFiles project={project} attachments={attachments} setAttachments={setAttachments} setPending={setPendingFiles} disabled={encoding || busy} />
+    {UploadTest && <details>
+      <summary>Try the upload test (local only)</summary>
+      <React.Suspense fallback={<p>Loading upload test…</p>}><UploadTest /></React.Suspense>
+    </details>}
     <div className="handoff-voice">
       <div><strong>Voice message</strong><small>Optional · Record up to 30 seconds or attach audio up to 512 KB.</small></div>
       <input ref={input} type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg" hidden onChange={event => {
