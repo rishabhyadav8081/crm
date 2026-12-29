@@ -51,7 +51,7 @@ export function ContentCalendarGrid({ month, items = [], clientNames = {}, today
         <div className="cc-day-head">
           <span className="cc-day-number" aria-hidden="true">{Number(date.slice(-2))}</span>
           <span className="cc-day-name">{label}{date === today && ' (today)'}</span>
-          {onAdd && <button type="button" className="cc-add" aria-label={'Plan content for ' + label} onClick={() => onAdd(date)}><Plus size={15} /></button>}
+          {onAdd && <button type="button" className="cc-add" aria-label={'Add content for ' + label} onClick={() => onAdd(date)}><Plus size={15} /></button>}
         </div>
         <div className="cc-items">{list.map(item => <Card key={item.id} item={item} clientNames={clientNames} onSelect={onSelect} />)}</div>
       </td>

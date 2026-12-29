@@ -14,7 +14,8 @@ export const calendarItemSchema = new Schema({
     title: { type: String, required: true, trim: true, maxlength: 160 },
     date: { type: String, required: true, validate: day },
     kind: { type: String, required: true, enum: ['video', 'graphic', 'other'] },
-    projectId: id(),
+    // Optional: content can be added for a client without a project.
+    projectId: { type: String, match: /^[a-f\d]{24}$/ },
     createdBy: { ...id(), immutable: true },
     socialManagerIds: { type: [String], default: [], validate: values => values.length <= 100 && values.every(value => /^[a-f\d]{24}$/.test(value)) },
     attachments: { type: [attachment], default: [], validate: values => values.length <= 50 },

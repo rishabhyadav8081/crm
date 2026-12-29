@@ -16,11 +16,11 @@ export function createCalendarDatabase({ Item, Project, Client, User, Target }) 
         must(user?.id && user.active && !user.deletedAt, 401, 'Sign in with an active account to continue.')
         calendarMonthBounds(month)
         const management = ['admin', 'manager'].includes(user.role)
+        if (!management && user.role !== 'staff') return []
         const members = management ? [] : await calendarMemberProjects(user, Project)
-        const alternatives = []
+        const alternatives = management ? [] : [{ createdBy: user.id, projectId: null }]
         if (members.length) alternatives.push({ projectId: { $in: members.map(project => String(project._id)) } })
-        if (user.role === 'staff' && isSocialManager(user.specialty)) alternatives.push({ ready: true, socialManagerIds: user.id })
-        if (!management && !alternatives.length) return []
+        if (user.role === 'staff' && isSocialManager(user.specialty)) alternatives.push({ ready: true })
         const loadItems = async ({ from, through }) => { const query = { date: { $gte: from, $lte: through } }; if (!management) query.$or = alternatives; const rows = await Item.find(query).sort({ date: 1, _id: 1 }).limit(maxMonthItems + 1).lean(); must(rows.length <= maxMonthItems, 413, 'Too many calendar items in this month.'); return rows }
         const loadProjects = ids => ids.length ? Project.find({ _id: { $in: ids } }).select(fields).lean() : []
         return readCalendarMonth(user, month, { loadItems, loadProjects, loadClientScope: () => calendarClientScope(user, { Project, Client }) })

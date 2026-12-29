@@ -33,11 +33,11 @@ Stop the old CRM before running `npm run connect:atlas`. This one-time command c
 
 ## Content calendar
 
-Open **Content calendar** to plan content by date, client and platform. Managers and staff assigned to a project can plan content and add files. Files upload to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access. Mark an item ready once its file is attached.
+Open **Content calendar** and select **Add content**. Choose the client and platforms, then drop the files into the upload box. A project is optional. Managers and all staff can add content for any client. Files upload to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access.
 
-Managers assign staff whose job title contains "Social Media" or "SMM". They see an item once it is ready, and mark each platform as posted after posting it manually. The CRM does not publish to social media. Filter by a client to set its monthly video and graphic targets.
+Staff whose job title contains "Social Media" or "SMM" see all content that is ready to post. They take an item, download its files, post it manually and mark each platform as posted. Once someone has taken an item, only they or a manager can record posting. The CRM does not publish to social media. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.
 
-Staff cannot see an item that also includes a client whose projects they do not work on. Plan a separate item for each client when different staff supply the files.
+Content without a project is visible to its creator, managers and, once ready, social media managers. Filter by a client to see its content. Managers can also set that client's monthly video and graphic targets there.
 
 ## Google Drive handoff files
 

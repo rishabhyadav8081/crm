@@ -9,6 +9,7 @@ import { User, records } from './db.js'
 import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUploadName, openDriveFile } from './drive-uploads.js'
 
 const version = z.number().int().nonnegative()
+const claimInput = z.object({ version, claimed: z.boolean() }).strict()
 const position = z.coerce.number().int().min(0).max(49)
 const versioned = z.object({ version }).strict()
 const linkInput = z.object({ name: z.string().trim().min(1).max(200),
@@ -23,11 +24,12 @@ export function mountContentCalendar(app) {
     const items = await readMonth(user, month)
     const titles = async (model, ids) => Object.fromEntries((await model.find({ _id: { $in: [...new Set(ids)] } })
       .select('title').lean()).map(({ _id, title }) => [String(_id), title]))
-    const [clients, projects] = await Promise.all([
+    const [clients, projects, clientOptions] = await Promise.all([
       titles(records.clients, items.flatMap(item => item.destinations.map(value => value.clientId))),
-      titles(records.projects, items.map(item => item.projectId))
+      titles(records.projects, items.flatMap(item => item.projectId || [])),
+      ['admin', 'manager', 'staff'].includes(user.role) ? records.clients.find().select('title').sort({ title: 1 }).lean() : []
     ])
-    return { items, clients, projects }
+    return { items, clients, projects, clientOptions }
   }
   mountContentCalendarRoutes(app, { store, targets, readMonth: monthWithNames })
 
@@ -48,6 +50,10 @@ export function mountContentCalendar(app) {
     res.json(await continueDriveUpload(req, { target: 'calendar:' + req.params.id,
       authorize: async (_file, session) => { if (!session.result) await store.checkUpload(req.user, req.params.id) },
       finish: async saved => { await attach(req, saved); return { attached: true } } }))
+  })
+  app.put(path + '/claim', async (req, res) => {
+    const { version, claimed } = claimInput.parse(req.body)
+    res.json(await store.claim(req.user, req.params.id, version, claimed))
   })
   // Pasted links open with the viewer's own Drive access. They are never fetched with the team's credentials.
   app.post(path + '/links', async (req, res) => {

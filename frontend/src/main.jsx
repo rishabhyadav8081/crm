@@ -149,7 +149,7 @@ function Workspace({ user, onLogout, onProfile }) {
             : <ActiveWork projects={workspace.projects} user={user} go={go} reload={load} />
           : selected === 'overview'
           ? <Overview data={workspace} team={team} user={user} go={go} open={open} add={add} unreadAlerts={unreadAlerts} />
-          : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} go={go} />
+          : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} />
           : selected === 'tasks' ? <Tasks key={page} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')

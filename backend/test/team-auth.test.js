@@ -75,6 +75,9 @@ test('public registration supports admin-decides, maps legacy Other, and cannot 
   await handler({ body: { ...body, specialty: adminDecidesSpecialty } }, response())
   assert.equal(captured.specialty, adminDecidesSpecialty)
   await assert.rejects(handler({ body: { ...body, specialty: 'Custom title' } }, response()))
+  // This title opens client content, so sign-up cannot grant it.
+  await handler({ body: { ...body, specialty: 'Social Media Manager' } }, response())
+  assert.equal(captured.specialty, adminDecidesSpecialty)
 })
 
 test('self profile edit cannot overwrite admin-assigned specialty or role', async t => {

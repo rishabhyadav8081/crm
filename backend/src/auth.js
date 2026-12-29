@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { specialties, specialtyLabel } from '../../shared/workspace.js'
 import { Session, User } from './db.js'
 import { administrator, management, must } from './access.js'
+import { isSocialManager } from '../../shared/content-calendar.js'
 
 const production = process.env.NODE_ENV === 'production'
 const sessionAge = 7 * 24 * 60 * 60 * 1000
@@ -43,7 +44,8 @@ async function startSession(res, user, status = 200) {
 export function mountAuth(app) {
   app.post('/api/register', authLimit, async (req, res) => {
     const data = credentials.extend({
-      name: z.string().trim().min(2).max(80), specialty: z.enum([...specialties, 'Other']).transform(specialtyLabel)
+      name: z.string().trim().min(2).max(80), // This job title opens all ready client content, so only an administrator can grant it.
+      specialty: z.enum([...specialties, 'Other']).transform(value => specialtyLabel(isSocialManager(value) ? '' : value))
     }).parse(req.body)
     const user = await User.create({ ...data, role: 'staff', active: true, password: await bcrypt.hash(data.password, 12) })
     if (smtp) {
