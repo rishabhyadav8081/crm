@@ -1,3 +1,9 @@
+// Job titles are set by an administrator and can be free text, such as "Social Media Lead".
+export const isSocialManager = specialty => /\bsocial\s*media\b|\bsmm\b/i.test(specialty || '')
+export const contentKinds = ['video', 'graphic', 'other']
+export const contentPlatforms = ['Instagram', 'Facebook', 'YouTube', 'LinkedIn', 'X', 'Threads', 'Pinterest', 'WhatsApp']
+export const maxContentFiles = 50
+
 // Shared content calendar state helpers. These do not perform authorization.
 export function postingSummary(destinations) {
         if (!Array.isArray(destinations)) throw new TypeError('destinations must be an array')

@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { hasDuplicateDestinations, destinationKey, updatePostingStatus } from '../../shared/content-calendar.js'
+import { hasDuplicateDestinations, destinationKey, isSocialManager, maxContentFiles, updatePostingStatus } from '../../shared/content-calendar.js'
 import { must } from './access.js'
-import { canCreateCalendarItem, canEditCalendarItem, canMarkCalendarDestination } from './content-calendar-policy.js'
+import { canCreateCalendarItem, canEditCalendarItem, canMarkCalendarDestination, canSubmitCalendarItem } from './content-calendar-policy.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const destination = z.object({ clientId: id, platform: z.string().trim().min(1).max(80) }).strict()
@@ -15,6 +15,17 @@ function checkedDestinations(values, allowedClientIds) { must(allowedClientIds i
 export function assertCalendarVersion(item, version) { must(Number.isInteger(version) && version >= 0 && item.__v === version, 409, 'Calendar item changed. Reload and retry.') }
 export function createCalendarItem(body, user, project, allowedClientIds) { const data = createInput.parse(body); must(canCreateCalendarItem(user, project) && String(project._id) === data.projectId, 403, 'Project is not available.'); checkedDestinations(data.destinations, allowedClientIds); return { ...data, createdBy: user.id, socialManagerIds: [], attachments: [], ready: false, destinations: data.destinations.map(value => ({ ...value, status: 'pending', history: [] })) } }
 export function editCalendarItem(body, user, item, project, allowedClientIds) { must(canEditCalendarItem(user, item, project), 403, 'Cannot edit this item.'); const data = fields.parse(body); must(!item.destinations.some(value => value.status === 'posted' || value.history?.length) || (data.title === item.title && data.date === item.date && data.kind === item.kind), 409, 'Content with posting history cannot be changed.'); checkedDestinations(data.destinations, allowedClientIds); const keys = new Set(data.destinations.map(destinationKey)); must(item.destinations.every(value => keys.has(destinationKey(value)) || (value.status === 'pending' && !value.history?.length)), 409, 'A destination with posting history cannot be removed.'); return { ...data, destinations: data.destinations.map(value => item.destinations.find(old => destinationKey(old) === destinationKey(value)) || { ...value, status: 'pending', history: [] }) } }
-export function assignCalendarSocialManagers(ids, user, item, project, candidates) { const parsed = z.array(id).max(100).parse(ids); must(management(user) && item.projectId === String(project?._id), 403, 'Management access required.'); must(new Set(parsed).size === parsed.length && parsed.every(value => candidates.some(person => String(person._id) === value && person.active && !person.deletedAt && person.role === 'staff' && person.specialty === 'Social Media Manager')), 422, 'Select active social media managers.'); return parsed }
-export function setCalendarReady(ready, user, item, project) { must(canEditCalendarItem(user, item, project), 403, 'Cannot edit this item.'); must(typeof ready === 'boolean', 422, 'Invalid readiness.'); must(!ready || item.attachments?.length > 0, 422, 'Attach a file first.'); must(ready || item.destinations.every(value => value.status !== 'posted'), 409, 'Correct posted destinations first.'); return ready }
-export function markCalendarDestination(body, user, item, project, now) { must(canMarkCalendarDestination(user, item, project), 403, 'Cannot mark this item.'); const data = postingInput.parse(body); return updatePostingStatus(item.destinations, data, data.status, user.id, now, item.ready) }
+export function assignCalendarSocialManagers(ids, user, item, project, candidates) { const parsed = z.array(id).max(100).parse(ids); must(management(user) && item.projectId === String(project?._id), 403, 'Management access required.'); must(new Set(parsed).size === parsed.length && parsed.every(value => candidates.some(person => String(person._id) === value && person.active && !person.deletedAt && person.role === 'staff' && isSocialManager(person.specialty))), 422, 'Select active social media managers.'); return parsed }
+export function setCalendarReady(ready, user, item, project) { must(canSubmitCalendarItem(user, item, project), 403, 'Cannot change this item.'); must(typeof ready === 'boolean', 422, 'Invalid readiness.'); must(!ready || item.attachments?.length > 0, 422, 'Attach a file first.'); must(ready || item.destinations.every(value => value.status !== 'posted'), 409, 'Correct posted destinations first.'); return ready }
+export function markCalendarDestination(body, user, item, project, now) { must(canMarkCalendarDestination(user, item, project), 403, 'Cannot mark this item.'); const data = postingInput.parse(body); must(item.destinations.some(value => destinationKey(value) === destinationKey(data)), 404, 'This destination is no longer planned.'); return updatePostingStatus(item.destinations, data, data.status, user.id, now, item.ready) }
+export function checkCalendarUpload(user, item, project) {
+    must(canSubmitCalendarItem(user, item, project), 403, 'Only people working on this project can add files.')
+    must(!item.ready, 409, 'Move this content back to preparing before changing its files.')
+    must((item.attachments || []).length < maxContentFiles, 409, 'Attach up to ' + maxContentFiles + ' files per item.')
+}
+export function removeCalendarFile(index, user, item, project) {
+    must(canSubmitCalendarItem(user, item, project), 403, 'Only people working on this project can remove files.')
+    must(!item.ready, 409, 'Move this content back to preparing before changing its files.')
+    must(item.attachments?.[index], 404, 'File not found.')
+    return item.attachments.filter((_file, position) => position !== index)
+}

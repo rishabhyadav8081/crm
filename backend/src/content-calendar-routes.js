@@ -7,7 +7,7 @@ const assignment = z.object({ version, socialManagerIds: z.array(z.string()).max
 const readiness = z.object({ version, ready: z.boolean() }).strict()
 
 // Dependencies must load the authenticated user, projects and client scope on the server.
-// Do not mount until upload, download and integration tests are complete.
+// Upload, download and delete routes are added in content-calendar.js.
 export function mountContentCalendarRoutes(app, { store, readMonth, targets }) {
     app.use('/api/content-calendar', (req, _res, next) => { must(req.user?.id && req.user.active && !req.user.deletedAt, 401, 'Sign in with an active account to continue.'); next() })
     app.get('/api/content-calendar', async (req, res) => { res.json(await readMonth(req.user, req.query.month)) })

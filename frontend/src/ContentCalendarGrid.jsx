@@ -1,9 +1,60 @@
 import React from 'react'
+import { Clapperboard, FileText, Image, Plus } from 'lucide-react'
+import { postingSummary } from '../../shared/content-calendar.js'
 import './content-calendar-grid.css'
+
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+export const kindIcons = { video: Clapperboard, graphic: Image, other: FileText }
+
 // Calendar dates are kept in UTC so local timezones cannot shift a day.
-export function calendarWeeks(month) { if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return []; const first = new Date(`${month}-01T00:00:00.000Z`); if (Number.isNaN(first.valueOf())) return []; const last = new Date(first); last.setUTCMonth(last.getUTCMonth() + 1); last.setUTCDate(0); const count = last.getUTCDate(); const start = first.getUTCDay(); const cells = Array.from({ length: Math.ceil((start + count) / 7) * 7 }, (_, i) => i < start || i >= start + count ? null : `${month}-${String(i - start + 1).padStart(2, '0')}`); return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7)) }
-function Destination({ destination, clientNames }) { const id = String(destination.clientId); return <span className="cc-destination"><span>{clientNames[id] || `Client ${id.slice(-6)}`} · {destination.platform}</span><span className={destination.status === 'posted' ? 'cc-posted' : 'cc-remaining'}>{destination.status === 'posted' ? 'Posted' : 'Remaining'}</span></span> }
-function Card({ item, clientNames, onSelect }) { return <button type="button" className="cc-item" disabled={!onSelect} onClick={() => onSelect?.(item)}><span className="cc-title">{item.title}</span><span className="cc-meta">{item.kind} · {item.ready ? 'Ready' : 'Preparing'}</span>{(item.destinations || []).map(destination => <Destination key={`${destination.clientId}:${destination.platform}`} destination={destination} clientNames={clientNames} />)}</button> }
-function Day({ date, items, clientNames, onSelect }) { return <td className={date ? 'cc-day' : 'cc-empty'}>{date && <><div className="cc-day-number">{Number(date.slice(-2))}</div><div className="cc-items">{items.map(item => <Card key={item.id} item={item} clientNames={clientNames} onSelect={onSelect} />)}</div></>}</td> }
-export function ContentCalendarGrid({ month, items = [], clientNames = {}, onSelect }) { const weeks = calendarWeeks(month); if (!weeks.length) return <p role="alert">Choose a valid month.</p>; const grouped = new Map(); for (const item of items) { if (typeof item.date !== 'string' || !item.date.startsWith(`${month}-`)) continue; const list = grouped.get(item.date) || []; list.push(item); grouped.set(item.date, list) } const label = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00.000Z`)); return <div className="cc-grid-scroll"><table className="cc-grid"><caption>{label}</caption><thead><tr>{weekdays.map(day => <th scope="col" key={day}>{day}</th>)}</tr></thead><tbody>{weeks.map((week, index) => <tr key={index}>{week.map((date, day) => <Day key={date || `empty-${day}`} date={date} items={grouped.get(date) || []} clientNames={clientNames} onSelect={onSelect} />)}</tr>)}</tbody></table></div> }
+export function calendarWeeks(month) {
+  if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return []
+  const first = new Date(month + '-01T00:00:00.000Z')
+  const last = new Date(first)
+  last.setUTCMonth(last.getUTCMonth() + 1)
+  last.setUTCDate(0)
+  const count = last.getUTCDate()
+  const start = first.getUTCDay()
+  const cells = Array.from({ length: Math.ceil((start + count) / 7) * 7 }, (_, index) =>
+    index < start || index >= start + count ? null : month + '-' + String(index - start + 1).padStart(2, '0'))
+  return Array.from({ length: cells.length / 7 }, (_, index) => cells.slice(index * 7, index * 7 + 7))
+}
+
+export function contentState(item) {
+  const { posted, total, status } = postingSummary(item.destinations)
+  if (status === 'posted') return { key: 'posted', label: 'All posted' }
+  if (status === 'partial') return { key: 'partial', label: posted + ' of ' + total + ' posted' }
+  return item.ready ? { key: 'ready', label: 'Ready to post' } : { key: 'planned', label: 'Preparing' }
+}
+
+function Card({ item, clientNames, onSelect }) {
+  const state = contentState(item)
+  const Icon = kindIcons[item.kind] || FileText
+  const names = [...new Set(item.destinations.map(value => clientNames[value.clientId] || 'Unknown client'))]
+  return <button type="button" className={'cc-item cc-' + state.key} onClick={() => onSelect(item)}>
+    <span className="cc-title"><Icon size={14} aria-hidden="true" />{item.title}</span>
+    <span className="cc-clients">{names.join(', ')}</span>
+    <span className="cc-state">{state.label}</span>
+  </button>
+}
+
+export function ContentCalendarGrid({ month, items = [], clientNames = {}, today, onSelect, onAdd }) {
+  const grouped = Map.groupBy ? Map.groupBy(items, item => item.date)
+    : items.reduce((map, item) => map.set(item.date, [...(map.get(item.date) || []), item]), new Map())
+  return <table className="cc-grid">
+    <thead><tr>{weekdays.map(day => <th scope="col" key={day}>{day}</th>)}</tr></thead>
+    <tbody>{calendarWeeks(month).map((week, index) => <tr key={index}>{week.map((date, day) => {
+      if (!date) return <td className="cc-blank" key={day} />
+      const list = grouped.get(date) || []
+      const label = new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+      return <td className={'cc-day' + (list.length ? '' : ' cc-free') + (date === today ? ' cc-today' : '')} key={day}>
+        <div className="cc-day-head">
+          <span className="cc-day-number" aria-hidden="true">{Number(date.slice(-2))}</span>
+          <span className="cc-day-name">{label}{date === today && ' (today)'}</span>
+          {onAdd && <button type="button" className="cc-add" aria-label={'Plan content for ' + label} onClick={() => onAdd(date)}><Plus size={15} /></button>}
+        </div>
+        <div className="cc-items">{list.map(item => <Card key={item.id} item={item} clientNames={clientNames} onSelect={onSelect} />)}</div>
+      </td>
+    })}</tr>)}</tbody>
+  </table>
+}

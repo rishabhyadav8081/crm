@@ -10,6 +10,7 @@ import { mountWorkspace } from './workspace.js'
 import { mountDriveUploads } from './drive-uploads.js'
 import { mountTasks } from './tasks.js'
 import { mountCampaigns } from './campaigns.js'
+import { mountContentCalendar } from './content-calendar.js'
 
 const app = express()
 const production = process.env.NODE_ENV === 'production'
@@ -38,7 +39,7 @@ app.use('/api', (req, res, next) => {
       ? [process.env.APP_ORIGIN]
       : [process.env.APP_ORIGIN, ...localOrigins].filter(Boolean)
     must(origins.includes(req.get('origin')), 403, 'Request origin is not permitted.')
-    const driveChunk = req.method === 'PUT' && /^\/projects\/[a-f\d]{24}\/drive-uploads\/[a-f\d-]{36}$/.test(req.path)
+    const driveChunk = req.method === 'PUT' && /^\/(?:projects|content-calendar)\/[a-f\d]{24}\/drive-uploads\/[a-f\d-]{36}$/.test(req.path)
     must(req.is(driveChunk ? 'application/octet-stream' : 'application/json'), 415, 'Send an application/json request.')
   }
   next()
@@ -53,6 +54,7 @@ mountWorkspace(app)
 mountDriveUploads(app)
 mountTasks(app)
 mountCampaigns(app)
+mountContentCalendar(app)
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }))
 const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))

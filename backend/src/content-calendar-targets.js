@@ -5,7 +5,7 @@ const validId = value => typeof value === 'string' && /^[a-f\d]{24}$/i.test(valu
 const validMonth = value => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
 const management = user => user?.id && user.active && !user.deletedAt && ['admin', 'manager'].includes(user.role)
 const summary = target => target ? { clientId: target.clientId, month: target.month, video: target.video, graphic: target.graphic, version: target.__v } : null
-// Unmounted. Only management can read full-client aggregates or write targets.
+// Only management can read full-client aggregates or write targets.
 export function createCalendarTargets({ Target, Client, Item }) {
     const scope = async (user, clientId, month) => { must(management(user), 403, 'Management access required.'); must(validId(clientId) && validMonth(month), 400, 'Invalid client or month.'); clientId = clientId.toLowerCase(); must(await Client.exists({ _id: clientId }), 404, 'Client not found.'); return clientId }
     const read = async (user, clientId, month) => { clientId = await scope(user, clientId, month); const target = await Target.findOne({ clientId, month }).lean(); if (!target) return { target: null, progress: null }; const items = await Item.find({ date: { $gte: month + '-01', $lte: month + '-31' }, 'destinations.clientId': clientId }).select('date kind ready destinations.clientId destinations.status').limit(limit + 1).lean(); must(items.length <= limit, 413, 'Too many calendar items for this month.'); return { target: summary(target), progress: monthlyClientProgress(items, clientId, month, target) } }
