@@ -16,7 +16,7 @@ export function accountsPdfOptions(title, heading) {
   }
 }
 
-export function brandAccountsPdf(doc, heading, logo) {
+export function brandAccountsPdf(doc, heading, logo, company) {
   function frame() {
     doc.save().rect(0, 0, doc.page.width, doc.page.height).fill('#ffffff')
       .rect(margin, 17, width, bottom - 17).lineWidth(.65).strokeColor(rule).stroke().restore()
@@ -24,14 +24,10 @@ export function brandAccountsPdf(doc, heading, logo) {
   frame()
   doc.on('pageAdded', frame)
   doc.image(logo, 31, 35, { fit: [155, 56] })
-  doc.fillColor('#161616').font('Helvetica-Bold').fontSize(13).text('Brands in House', 199, 35)
+  doc.fillColor('#161616').font('Helvetica-Bold').fontSize(13).text(company.name, 199, 35, { width: 350, height: 16, ellipsis: true })
   doc.font('Helvetica').fontSize(8.5).text([
-    'R-68 Nehru Enclave, Unnamed Road, Temple, Gomti Nagar',
-    'Lucknow, Uttar Pradesh 226010, India',
-    'GSTIN 09ABFFB4779F1Z6',
-    'hello@brandsinhouse.com',
-    'www.brandsinhouse.com'
-  ].join('\n'), 199, 53, { width: 310, lineGap: 1 })
+    (company.address || '').replace(/,?\s*\n/g, ', '), company.gstin && 'GSTIN ' + company.gstin, company.email, company.website
+  ].filter(Boolean).join('\n'), 199, 53, { width: 270, height: 78, ellipsis: true, lineGap: 1 })
   doc.font('Helvetica').fontSize(22).text(heading, margin + 6, 113, { width: width - 12, align: 'right' })
   return doc
 }

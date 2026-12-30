@@ -47,8 +47,10 @@ Admins and people with Accounts access manage **Accounts > Client bills**, where
 
 ### Client bills and GST invoices
 
-- **Billing details** holds the company each client is billed through: legal name, address, GSTIN, place of supply, items, discount, GST and payment terms. Clients that are billed together share one entry, and each of them can see its bills.
-- **Our details and bank** holds what is printed about the business. It is stored in the database. Never add bank details or client GST details to this public repository.
+People with Accounts access change all of this in **Accounts > Billing settings**.
+
+- **Clients** holds the company each client is billed through: legal name, address, GSTIN, place of supply, items, discount, GST and payment terms. Clients that are billed together share one entry, and each of them can see its bills.
+- **Organisation** holds the name, address, GSTIN, email, website and bank details printed on client bills. Vendor bills and campaign PDFs use the same name and address. It is stored in the database. Never add bank details or client GST details to this public repository.
 - **Create monthly bills** creates one invoice for each monthly client with the next numbers. A client already billed in that month is skipped.
 - GST is charged after the discount: CGST and SGST in the same state, IGST for another state. The server works out every total.
 - An issued bill keeps the details it was created with, even when billing details change later.

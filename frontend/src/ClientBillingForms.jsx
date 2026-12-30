@@ -96,9 +96,9 @@ export function InvoiceForm({ invoice, data, close, save }) {
   </form></Dialog>
 }
 
-export function ProfileForm({ profile, data, close, save, remove }) {
+export function ProfileForm({ profile, client, data, close, save, remove }) {
   const [value, setValue] = useState(() => profile ? { ...fromSource(profile), clients: profile.clients, termsDays: profile.termsDays, subject: profile.subject, monthly: profile.monthly }
-    : { ...blank, items: [line()], clients: [], termsDays: 30, subject: 'none', monthly: true })
+    : { ...blank, items: [line()], billTo: { ...blank.billTo, name: client?.title || '' }, clients: client ? [client._id] : [], termsDays: 30, subject: 'none', monthly: true })
   const [removing, setRemoving] = useState(false)
   const set = values => setValue(current => ({ ...current, ...values }))
   const { working, error, setError, run } = useSaving(action => action())
@@ -125,7 +125,7 @@ export function ProfileForm({ profile, data, close, save, remove }) {
 export function SettingsForm({ settings, close, save }) {
   const { working, error, run } = useSaving(save)
   const { company } = settings
-  return <Dialog title="Our details and bank" close={close} busy={working} className="cp-form"><form className="form-grid" onSubmit={event => {
+  return <Dialog title="Organisation details" close={close} busy={working} className="cp-form"><form className="form-grid" onSubmit={event => {
     event.preventDefault()
     const { notes, ...values } = Object.fromEntries(new FormData(event.currentTarget))
     void run({ company: values, notes })
@@ -154,7 +154,7 @@ export function MonthlyDialog({ data, nameOf, close, save, addDetails }) {
   for (const profile of chosen) { numberOf[profile._id] = nextInvoiceNumber(numbers); numbers.push(numberOf[profile._id]) }
   const totalOf = profile => invoiceTotals(profile, data.settings.company.gstin).total
   if (!monthly.length) return <Dialog title="Create monthly bills" close={close} className="cp-form"><div className="detail-body cp-detail"><p>Add the billing details of your monthly clients first.</p>
-    <div className="dialog-actions"><button type="button" className="button primary" onClick={addDetails}>Open billing details</button></div></div></Dialog>
+    <div className="dialog-actions"><button type="button" className="button primary" onClick={addDetails}>Open billing settings</button></div></div></Dialog>
   return <Dialog title="Create monthly bills" close={close} busy={working} className="cp-form"><form className="form-grid" onSubmit={event => {
     event.preventDefault()
     if (!chosen.length) return setError('Select at least one client to bill.')

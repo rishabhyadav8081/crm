@@ -5,8 +5,8 @@ import { openAccountsPdf } from './accounts-pdf.js'
 
 const calendarKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' })
 
-export function streamInvoice(response, bill, vendor, now = new Date()) {
-  const doc = openAccountsPdf(response, 'Vendor bill ' + bill.title, 'VENDOR BILL')
+export function streamInvoice(response, bill, vendor, company, now = new Date()) {
+  const doc = openAccountsPdf(response, 'Vendor bill ' + bill.title, 'VENDOR BILL', company)
   let y = headerEnd
   y = pdfRow(doc, y, [['Bill reference: ' + bill.title, 278], ['Status: ' + billStatus(bill, calendarKey.format(now)), 277]])
   y = pdfRow(doc, y, [['Invoice date: ' + date(bill.invoiceDate), 278], ['Due date: ' + date(bill.date), 277]])

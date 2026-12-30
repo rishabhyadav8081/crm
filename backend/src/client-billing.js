@@ -3,8 +3,9 @@ import { gstinPattern, gstRates, invoiceTotals, nextInvoiceNumber, addDays, stat
 import { billBalance, billPaid, paymentMethods } from '../../shared/workspace.js'
 import { accountsAccess, administrator, must } from './access.js'
 import { smtp } from './auth.js'
+import { readSettings, saveSettings } from './billing-settings.js'
 import { streamClientInvoice } from './client-invoice-pdf.js'
-import { BillingProfile, BillingSettings, ClientInvoice, User, records } from './db.js'
+import { BillingProfile, ClientInvoice, User, records } from './db.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const paise = z.number().int().min(1).max(100_000_000_000)
@@ -33,12 +34,6 @@ const importInput = z.object({ ...settingsInput.shape, profiles: z.array(profile
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date())
 const reminderGap = 10 * 60_000
-const defaults = {
-  company: { name: 'Brands in House', address: 'R-68 Nehru Enclave, Unnamed Road, Temple,\nGomti Nagar\nLucknow Uttar Pradesh 226010\nIndia',
-    gstin: '09ABFFB4779F1Z6', email: 'hello@brandsinhouse.com', website: 'https://www.brandsinhouse.com/' }, notes: ''
-}
-const readSettings = async () => await BillingSettings.findOne({ key: 'main' }).lean() || defaults
-const saveSettings = (data, session) => BillingSettings.findOneAndUpdate({ key: 'main' }, { $set: data }, { new: true, upsert: true, session })
 
 // Clients billed through the same company share its bills.
 export async function billedTogether(client) {
@@ -159,6 +154,10 @@ export function mountClientBilling(app) {
   })
 
   // ---- Billing details: who each client is billed through, and what they pay every month.
+  app.get(details + '/settings', async (_req, res) => {
+    const { company: seller, notes } = await readSettings()
+    res.json({ company: seller, notes })
+  })
   app.put(details + '/settings', async (req, res) => {
     const saved = await saveSettings(settingsInput.parse(req.body))
     res.json({ company: saved.company, notes: saved.notes })

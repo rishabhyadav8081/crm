@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { assignments, billBalance, billPaid, contributorSubmitted, currentHandoff, hasActiveProjectWork, initialStatus, paymentMethods, projectOwner, sections, stages, substageKey } from '../../shared/workspace.js'
 import { BillingProfile, Budget, CampaignPlan, ClientInvoice, ClientRequest, User, WorkflowTemplate, records } from './db.js'
 import { accountsAccess, addsExpenses, administrator, management, must } from './access.js'
+import { readSettings } from './billing-settings.js'
 import { streamInvoice } from './invoice.js'
 import { handoffContent, releasesContent, saveWithContent } from './content-handoff.js'
 
@@ -156,9 +157,10 @@ export function mountWorkspace(app) {
     const bill = await records.bills.findById(id.parse(req.params.id)).lean()
     must(bill, 404, 'Bill not found.')
     const vendor = await records.vendors.findById(bill.vendor).lean()
+    const { company } = await readSettings()
     res.type('application/pdf')
     res.attachment('vendor-invoice-' + bill._id + '.pdf')
-    streamInvoice(res, bill, vendor)
+    streamInvoice(res, bill, vendor, company)
   })
 
   app.get('/api/workspace', async (req, res) => {
@@ -284,7 +286,7 @@ export function mountWorkspace(app) {
     if (section === 'clients') {
       must(!await records.projects.exists({ client: recordId }), 409, 'Delete or reassign the projects linked to this client first.')
       must(!await ClientInvoice.exists({ client: recordId }), 409, 'This client has bills. Delete those first if they are not needed.')
-      must(!await BillingProfile.exists({ clients: recordId }), 409, 'Remove this client from its billing details in Client bills first.')
+      must(!await BillingProfile.exists({ clients: recordId }), 409, 'Remove this client from its billing details in Billing settings first.')
       must(!await ClientRequest.exists({ client: recordId, status: 'Pending' }), 409, 'Approve or decline this client’s task requests first.')
       must(!await User.exists({ client: recordId, role: 'client', deletedAt: null }), 409, 'Delete this client’s login in Users & roles first.')
     }

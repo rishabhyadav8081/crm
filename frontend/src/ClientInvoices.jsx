@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { BellRing, CalendarPlus, FileUp, MessageCircle, Pencil, Plus, Printer, Settings, Trash2, Wallet } from 'lucide-react'
-import { invoiceTotals } from '../../shared/client-billing.js'
+import { BellRing, CalendarPlus, MessageCircle, Pencil, Plus, Printer, Trash2, Wallet } from 'lucide-react'
 import { billBalance, billPaid, billStatus, paymentMethods } from '../../shared/workspace.js'
-import { ImportDialog, InvoiceForm, MonthlyDialog, ProfileForm, SettingsForm } from './ClientBillingForms.jsx'
+import { InvoiceForm, MonthlyDialog } from './ClientBillingForms.jsx'
 import { amount, api, Badge, Dialog, Empty, formatDate, MoneyInput, paise, today } from './ui.jsx'
 import './client-portal.css'
 
@@ -60,7 +59,6 @@ export function ClientInvoices({ user }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState('bills')
   const [client, setClient] = useState('')
   const [status, setStatus] = useState('')
   const [dialog, setDialog] = useState(null)
@@ -77,9 +75,6 @@ export function ClientInvoices({ user }) {
   const total = rows => rows.reduce((sum, invoice) => sum + billBalance(invoice), 0)
   const overdue = list.filter(invoice => billStatus(invoice, now) === 'Overdue')
   const selected = data?.invoices.find(invoice => invoice._id === dialog?.id)
-  const profile = profiles.find(value => value._id === dialog?.profile)
-  const totalsOf = value => invoiceTotals(value, data.settings.company.gstin)
-  const monthly = profiles.filter(value => value.monthly).map(totalsOf)
   const open = value => { setNotice(''); setDialog(value) }
   const close = () => setDialog(null)
   async function call(method, suffix, body = {}) {
@@ -97,41 +92,23 @@ export function ClientInvoices({ user }) {
     setDialog(selected ? { id: selected._id } : null)
   }
   async function finish(message) { await load(); setDialog(null); setNotice(message) }
-  async function send(method, suffix, body, message) { await api('/client-billing' + suffix, method, body); await finish(message) }
   return <>
     <div className="page-head"><div><h1>Client bills</h1><p>Bill your clients, record what they pay and send reminders.</p></div>
       <div className="ci-actions"><button type="button" className="button secondary" disabled={!data} onClick={() => open({ monthly: true })}><CalendarPlus size={17} />Create monthly bills</button>
         <button type="button" className="button primary" disabled={!data} onClick={() => open({ form: true })}><Plus size={17} />New bill</button></div></div>
     {error && <div className="error" role="alert">{error} <button type="button" className="text-button" onClick={load}>Retry</button></div>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
-    <div className="cp-filter ci-tabs" role="group" aria-label="Show">{[['bills', 'Bills'], ['details', 'Billing details']].map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>
-    {!data ? !error && <section className="panel"><div className="empty" role="status">Loading bills…</div></section> : tab === 'bills' ? <>
+    {!data ? !error && <section className="panel"><div className="empty" role="status">Loading bills…</div></section> : <>
       <div className="ci-totals"><div><span>To receive</span><strong>{amount(total(list))}</strong></div><div className={overdue.length ? 'overdue' : ''}><span>Overdue</span><strong>{amount(total(overdue))}</strong></div></div>
       <section className="panel"><div className="toolbar"><select aria-label="Filter by client" value={client} onChange={event => setClient(event.target.value)}><option value="">All clients</option>{clients.map(value => <option key={value._id} value={value._id}>{value.title}</option>)}</select>
         <select aria-label="Filter by status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['Unpaid', 'Partially paid', 'Overdue', 'Paid'].map(value => <option key={value}>{value}</option>)}</select></div>
         {visible.length ? <ul className="cp-list">{visible.map(invoice => <li key={invoice._id}><button type="button" onClick={() => open({ id: invoice._id })}>
           <span className="cp-main"><strong>{namesOf(invoice.client)}</strong><small>{invoice.number}{invoice.billTo?.name && ' · ' + invoice.billTo.name} · {formatDate(invoice.invoiceDate)}</small></span>
           <span className="cp-amount"><strong>{amount(billBalance(invoice) || invoice.amount)}</strong><small>{billBalance(invoice) > 0 ? 'Due ' + formatDate(invoice.date) : 'Paid in full'}</small></span><Badge status={billStatus(invoice, now)} /></button></li>)}</ul>
-          : <Empty title={list.length ? 'No matching bills' : 'No client bills yet'} text={list.length ? '' : 'Select New bill, or import your existing invoices under Billing details.'} />}</section></> : <>
-      <div className="ci-totals"><div><span>Monthly billing</span><strong>{amount(monthly.reduce((sum, value) => sum + value.total, 0))}</strong></div>
-        <div><span>Before GST</span><strong>{amount(monthly.reduce((sum, value) => sum + value.subTotal - value.discount, 0))}</strong></div></div>
-      <section className="panel"><div className="cp-section"><h2>Who each client is billed through</h2><div className="ci-actions">
-        <button type="button" className="button secondary" onClick={() => open({ settings: true })}><Settings size={16} />Our details and bank</button>
-        <button type="button" className="button secondary" onClick={() => open({ importing: true })}><FileUp size={16} />Import</button>
-        <button type="button" className="button secondary" onClick={() => open({ profileForm: true })}><Plus size={16} />Add</button></div></div>
-        {profiles.length ? <ul className="cp-list">{profiles.map(value => <li key={value._id}><button type="button" onClick={() => open({ profileForm: true, profile: value._id })}>
-          <span className="cp-main"><strong>{value.clients.map(nameOf).join(', ')}</strong><small>Billed to {value.billTo.name}{value.billTo.gstin && ' · GSTIN ' + value.billTo.gstin}</small></span>
-          <span className="cp-amount"><strong>{amount(totalsOf(value).total)}</strong><small>{value.monthly ? 'every month' : 'when needed'}{value.taxRate > 0 && ', with GST'}</small></span><Pencil size={16} aria-hidden="true" /></button></li>)}</ul>
-          : <Empty title="No billing details yet" text="Add the company, GSTIN and monthly amount for each client, or import them." />}</section></>}
+          : <Empty title={list.length ? 'No matching bills' : 'No client bills yet'} text={list.length ? '' : 'Select New bill, or import your existing invoices in Billing settings.'} />}</section></>}
     {dialog?.form && (!dialog.id || selected) && <InvoiceForm invoice={selected} data={data} save={save} close={() => setDialog(dialog.id ? { id: dialog.id } : null)} />}
     {selected && !dialog.form && <BillDetail key={selected._id} invoice={selected} names={namesOf(selected.client)} client={clients.find(value => value._id === selected.client)} admin={user.role === 'admin'} close={close} edit={() => setDialog({ id: selected._id, form: true })} call={call} />}
-    {dialog?.profileForm && (!dialog.profile || profile) && <ProfileForm profile={profile} data={data} close={close}
-      save={values => profile ? send('PATCH', '/profiles/' + profile._id, { ...values, version: profile.updatedAt }, 'Billing details updated. Bills already created stay the same.') : send('POST', '/profiles', values, 'Billing details saved.')}
-      remove={profile && (() => send('DELETE', '/profiles/' + profile._id, { version: profile.updatedAt }, 'Billing details deleted. Bills already created are kept.'))} />}
-    {dialog?.settings && <SettingsForm settings={data.settings} close={close} save={values => send('PUT', '/settings', values, 'Your details were saved. New bills will use them.')} />}
-    {dialog?.monthly && <MonthlyDialog data={data} nameOf={nameOf} close={close} addDetails={() => { setTab('details'); close() }}
-      save={async values => { const { numbers } = await api('/client-billing/monthly', 'POST', values); setTab('bills'); await finish(numbers.length === 1 ? numbers[0] + ' was created.' : numbers.length + ' bills were created: ' + numbers[0] + ' to ' + numbers.at(-1) + '.') }} />}
-    {dialog?.importing && <ImportDialog clients={clients} close={close}
-      save={async values => { const result = await api('/client-billing/import', 'POST', values); await finish('Imported ' + result.invoices + ' bills and billing details for ' + result.profiles + ' companies.' + (result.skipped ? ' ' + result.skipped + ' already existed and were left as they are.' : '')) }} />}
+    {dialog?.monthly && <MonthlyDialog data={data} nameOf={nameOf} close={close} addDetails={() => { location.hash = 'billing-settings' }}
+      save={async values => { const { numbers } = await api('/client-billing/monthly', 'POST', values); await finish(numbers.length === 1 ? numbers[0] + ' was created.' : numbers.length + ' bills were created: ' + numbers[0] + ' to ' + numbers.at(-1) + '.') }} />}
   </>
 }

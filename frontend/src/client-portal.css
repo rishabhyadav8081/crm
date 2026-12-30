@@ -160,3 +160,9 @@
   .ci-items .ci-description { grid-column: 1 / -1; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ci-organisation { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 26px; padding: 18px; }
+.ci-organisation dd { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.ci-monthly-note { padding: 12px 18px; border-bottom: 1px solid #f1e9e4; font-size: .9rem; }
+.ci-monthly-note strong { color: #2d2221; }
+.ci-add { display: inline-flex; align-items: center; gap: 5px; color: var(--color-brand-700); font-size: .88rem; font-weight: 650; }
+.cp-list .ci-add svg { color: inherit; }
