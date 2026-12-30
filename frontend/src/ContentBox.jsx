@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarPlus, ClipboardList, Files, FolderKanban, Image, Inbox, Layers, Plus, Trash2, Upload } from 'lucide-react'
 import { cleanFileName, contentKinds, contentPlatforms, itemClients, previewType } from '../../shared/content-calendar.js'
 import { calendarPath, fileProblem, uploadContentFile } from './content-upload.js'
-import { LocalMedia, MediaCollage } from './ContentMedia.jsx'
+import { LocalMedia, MediaCollage, MediaThumb } from './ContentMedia.jsx'
 import { api, Dialog, today } from './ui.jsx'
 
 export const kindLabels = { video: 'Video', graphic: 'Graphic', other: 'Other' }
@@ -198,19 +198,20 @@ export function ContentBox({ setInBox, items, names, client, setClient, canAdd, 
     }}>
     <div className="cc-box-head"><h2><Inbox size={18} aria-hidden="true" />Content box <span>{items.length}</span></h2>
       {canAdd && <button type="button" className="button primary" onClick={() => addFiles([])}><Plus size={16} />Drop content</button>}</div>
-    <label className="cc-filter">Client<select value={client} onChange={event => setClient(event.target.value)}>
+    <select className="cc-box-filter" aria-label="Filter by client" value={client} onChange={event => setClient(event.target.value)}>
       <option value="">All clients ({items.length})</option>
       {client && !counts.some(([id]) => id === client) && <option value={client}>{names[client] || 'Unknown client'} (0)</option>}
-      {counts.map(([id, count]) => <option key={id} value={id}>{names[id] || 'Unknown client'} ({count})</option>)}</select></label>
+      {counts.map(([id, count]) => <option key={id} value={id}>{names[id] || 'Unknown client'} ({count})</option>)}</select>
     {visible.length ? <>{canArrange && <p className="cc-box-hint"><span className="cc-hint-mouse">Drag content onto a date to schedule it.</span><span className="cc-hint-touch">Tap the calendar button to schedule content.</span></p>}
       <ul className="cc-box-list">{visible.map(item => <li key={item.id} className={'cc-box-item' + (item.isSet ? ' cc-box-set' : '') + (dragging?.id === item.id ? ' cc-dragging' : '')}
         draggable={item.canSchedule && item.ready} onDragStart={event => startDrag(event, item)} onDragEnd={endDrag}>
+        <div className="cc-box-action">{item.canSchedule && item.ready && <button type="button" className="icon-button" aria-label={'Schedule ' + item.title} title="Schedule" onClick={() => onSchedule(item)}><CalendarPlus size={16} /></button>}</div>
         <button type="button" className="cc-box-open" onClick={() => onSelect(item)}>
-          <MediaCollage item={item} />
-          <strong>{item.title}</strong><span className="cc-box-client">{itemClients(item).map(id => names[id] || 'Unknown client').join(', ')}</span>
-          <small>{item.isSet ? <><Layers size={13} aria-hidden="true" />Set of {item.attachments.length}</> : kindLabels[item.kind]}{!item.ready && (item.awaitingApproval ? ' · Waiting for approval' : ' · Not ready yet')}</small>
+          <span className="cc-cover">{item.attachments[0] && <MediaThumb item={item} file={item.attachments[0]} backdrop />}
+            {item.isSet && <span className="cc-count"><Layers size={12} aria-hidden="true" />Set of {item.attachments.length}</span>}</span>
+          <strong title={item.title}>{item.title}</strong><span className="cc-box-client">{itemClients(item).map(id => names[id] || 'Unknown client').join(', ')}</span>
+          {!item.ready && <small>{item.awaitingApproval ? 'Waiting for approval' : 'Not ready yet'}</small>}
           {item.source && <span className="cc-source">{item.source.type === 'task' ? <ClipboardList size={13} aria-hidden="true" /> : <FolderKanban size={13} aria-hidden="true" />}{item.source.type === 'task' ? 'From task' : 'From project'}{!item.title.startsWith(item.source.title) && ': ' + item.source.title}</span>}</button>
-        {item.canSchedule && item.ready && <button type="button" className="icon-button" aria-label={'Schedule ' + item.title} title="Schedule" onClick={() => onSchedule(item)}><CalendarPlus size={18} /></button>}
       </li>)}</ul></>
       : <div className="cc-box-empty"><Image size={22} aria-hidden="true" /><p>{items.length ? 'Nothing here for this client.' : canAdd ? 'Nothing is waiting. Drop finished files here.' : 'Nothing is waiting.'}</p></div>}
   </aside>
