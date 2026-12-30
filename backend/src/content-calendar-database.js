@@ -19,7 +19,7 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
         must(user?.id && user.active && !user.deletedAt, 401, 'Sign in with an active account to continue.')
         if (['admin', 'manager'].includes(user.role)) return {}
         // Clients only see their own content, and only once it is ready and has a date.
-        if (user.role === 'client') return user.client ? { ready: true, 'destinations.clientId': user.client, destinations: { $not: { $elemMatch: { clientId: { $ne: user.client } } } } } : null
+        if (user.role === 'client') return user.client ? { ready: true, $or: [{ review: null }, { 'review.state': 'approved' }], 'destinations.clientId': user.client, destinations: { $not: { $elemMatch: { clientId: { $ne: user.client } } } } } : null
         if (user.role !== 'staff') return null
         const alternatives = [{ createdBy: user.id, projectId: null }]
         const members = await calendarMemberProjects(user, Project)
@@ -45,6 +45,14 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
         if (!visible) return []
         return readCalendarSource(user, { loadItems: () => find({ 'source.type': type, 'source.id': id, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content.'), loadProjects, loadClientScope })
     }
+    // Everything people dropped, newest first. Staff see their own, and the social team also sees what others finished.
+    const readDropped = async (user, { person, state }) => {
+        const visible = user?.role === 'client' ? null : await visibleTo(user)
+        if (!visible) return []
+        const states = { waiting: { ready: true, 'review.state': 'waiting' }, rejected: { 'review.state': 'rejected' }, approved: { ready: true, $or: [{ review: null }, { 'review.state': 'approved' }] } }
+        const query = { $and: [visible, { attachments: { $ne: [] } }, person ? { createdBy: person } : {}, states[state] || {}] }
+        return readCalendarSource(user, { loadItems: () => Item.find(query).sort({ updatedAt: -1, _id: -1 }).limit(200).lean(), loadProjects, loadClientScope })
+    }
     // Newest first, one page at a time. One extra row shows whether there is more.
     const readGallery = async (user, page, size) => {
         const visible = user?.role === 'client' ? await visibleTo(user) : null
@@ -52,5 +60,5 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
         const rows = await Item.find({ date: { $ne: null }, ...visible }).sort({ date: -1, _id: -1 }).skip(page * size).limit(size + 1).lean()
         return { items: await readCalendarSource(user, { loadItems: () => rows.slice(0, size), loadProjects, loadClientScope }), more: rows.length > size }
     }
-    return { store, readMonth, readBox, readSource, readGallery, targets: createCalendarTargets({ Target, Client, Item }) }
+    return { store, readMonth, readBox, readSource, readGallery, readDropped, targets: createCalendarTargets({ Target, Client, Item }) }
 }

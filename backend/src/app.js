@@ -17,6 +17,10 @@ import { mountAlerts } from './alerts.js'
 import { mountWorkspace } from './workspace.js'
 import { mountDriveUploads } from './drive-uploads.js'
 import { mountTasks } from './tasks.js'
+import { mountWork } from './work.js'
+import { mountPayouts } from './payouts.js'
+import { mountShoots } from './shoots.js'
+import { mountMedia } from './media.js'
 import { mountCampaigns } from './campaigns.js'
 import { mountContentCalendar } from './content-calendar.js'
 
@@ -51,7 +55,7 @@ app.use('/api', (req, res, next) => {
       ? [process.env.APP_ORIGIN]
       : [process.env.APP_ORIGIN, ...localOrigins].filter(Boolean)
     must(origins.includes(req.get('origin')), 403, 'Request origin is not permitted.')
-    const driveChunk = req.method === 'PUT' && /^\/(?:projects|content-calendar)\/[a-f\d]{24}\/drive-uploads\/[a-f\d-]{36}$/.test(req.path)
+    const driveChunk = req.method === 'PUT' && /^\/(?:projects|content-calendar|media)\/[a-f\d]{24}\/drive-uploads\/[a-f\d-]{36}$/.test(req.path)
     must(req.is(driveChunk ? 'application/octet-stream' : 'application/json'), 415, 'Send an application/json request.')
   }
   next()
@@ -67,6 +71,10 @@ mountAlerts(app)
 mountWorkspace(app)
 mountDriveUploads(app)
 mountTasks(app)
+mountWork(app)
+mountPayouts(app)
+mountShoots(app)
+mountMedia(app)
 mountCampaigns(app)
 mountContentCalendar(app)
 mountClientPortal(app)

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { awaitsApproval, cleanFileName, isContentMaker, isReviewStage, isShootStage, previewType, stagePlan } from '../../shared/content-calendar.js'
+import { isApproved, newReview } from '../../shared/work.js'
+import { workSettings } from './work-settings.js'
 import { CalendarItem } from './content-calendar-model.js'
 import { DriveUpload } from './db.js'
 
@@ -24,7 +26,7 @@ export function handoffContent({ project, user, body, attachments = [], part }) 
   return groups.map(files => ({
     title: (groups.length > 1 ? base.slice(0, 100) + ' - ' + cleanFileName(files[0].name) : base).slice(0, 160).trim(),
     clientId: project.client, kind: kindOf(files, user.specialty), isSet: files.length > 1, date: null,
-    createdBy: user.id, socialManagerIds: [], destinations: [], ready: !waiting, awaitingApproval: waiting,
+    createdBy: user.id, socialManagerIds: [], destinations: [], ready: !waiting, awaitingApproval: waiting, ...(waiting ? {} : { review: newReview() }),
     source: { type: 'project', id: String(project._id), title: project.title, step },
     attachments: files.map(file => ({ ...file, uploadedBy: user.id, uploadedAt: new Date() }))
   }))
@@ -37,7 +39,7 @@ export const releasesContent = project => {
 }
 
 // Saves the project and its content together, so files are never handed over without reaching the box.
-export async function saveWithContent({ model, filter, update, project, items, release }) {
+export async function saveWithContent({ model, filter, update, project, items, release, reviewer }) {
   const options = { new: true, runValidators: true }
   const source = { 'source.type': 'project', 'source.id': String(project._id) }
   const pending = release && await CalendarItem.exists({ ...source, awaitingApproval: true })
@@ -49,6 +51,9 @@ export async function saveWithContent({ model, filter, update, project, items, r
   for (const file of items.flatMap(item => item.attachments)) {
     if (known.has(driveId(file.url))) file.fileId = driveId(file.url)
   }
+  // The person who passes the project review has looked at this work, so it counts as their approval.
+  const approvals = pending && reviewer && ['admin', 'manager'].includes(reviewer.role) ? [{ role: reviewer.role, by: reviewer.id, name: reviewer.name, at: new Date() }] : []
+  const review = pending && { ...newReview(), approvals, state: isApproved(approvals, (await workSettings()).posts) ? 'approved' : 'waiting' }
   let saved
   await model.db.transaction(async session => {
     saved = await model.findOneAndUpdate(filter, update, { ...options, session })
@@ -62,7 +67,7 @@ export async function saveWithContent({ model, filter, update, project, items, r
     }
     if (pending) {
       await CalendarItem.updateMany({ ...source, awaitingApproval: true, 'attachments.0': { $exists: true } },
-        { $set: { awaitingApproval: false, ready: true }, $inc: { __v: 1 } }, { session })
+        { $set: { awaitingApproval: false, ready: true, review }, $inc: { __v: 1 } }, { session })
     }
   })
   return saved

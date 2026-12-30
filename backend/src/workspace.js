@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { assignments, billBalance, billPaid, contributorSubmitted, currentHandoff, hasActiveProjectWork, initialStatus, paymentMethods, projectOwner, sections, stages, substageKey } from '../../shared/workspace.js'
 import { BillingProfile, BillingProject, Budget, CampaignPlan, ClientInvoice, ClientRequest, User, WorkflowTemplate, records } from './db.js'
+import { onlyCamera } from '../../shared/work.js'
+import { FixedWork, Shoot } from './work-models.js'
 import { accountsAccess, addsExpenses, administrator, management, must } from './access.js'
 import { readSettings } from './billing-settings.js'
 import { ClientSocial, SocialInvite } from './social-models.js'
@@ -165,6 +167,11 @@ export function mountWorkspace(app) {
   })
 
   app.get('/api/workspace', async (req, res) => {
+    if (onlyCamera(req.user)) {
+      const projects = (await records.projects.find(scope('projects', req.user)).sort({ createdAt: -1 }).lean()).filter(project => hasActiveProjectWork(project, req.user.id))
+      const clients = await records.clients.find({ _id: { $in: projects.map(project => project.client) } }).select('title')
+      return res.json({ projects, clients, purchases: [], recentProjectIds: [], assignedProjectIds: projects.map(project => project._id) })
+    }
     const recent = await recentProjects()
     const available = Object.keys(sections).filter(section => canRead(section, req.user))
     const entries = await Promise.all(available.map(async section => [
@@ -289,16 +296,19 @@ export function mountWorkspace(app) {
       must(!await ClientInvoice.exists({ client: recordId }), 409, 'This client has bills. Delete those first if they are not needed.')
       must(!await BillingProject.exists({ client: recordId }), 409, 'Delete this client’s projects in Invoices & quotations first.')
       must(!await BillingProfile.exists({ clients: recordId }), 409, 'Remove this client from its billing details in Billing settings first.')
+      must(!await Shoot.exists({ clients: recordId, status: 'Planned' }), 409, 'Cancel or change this client’s planned shoots first.')
       must(!await ClientRequest.exists({ client: recordId, status: 'Pending' }), 409, 'Approve or decline this client’s task requests first.')
       must(!await User.exists({ client: recordId, role: 'client', deletedAt: null }), 409, 'Delete this client’s login in Users & roles first.')
     }
+    if (section === 'bills') must(!await records.bills.exists({ _id: recordId, payout: { $type: 'string' } }), 409, 'This bill belongs to an approved camera payment, so it cannot be deleted.')
     if (section === 'vendors') {
+      must(!await records.vendors.exists({ _id: recordId, user: { $type: 'string' } }), 409, 'This vendor is a camera person in Shoots. Their payments depend on it.')
       must(!await records.bills.exists({ vendor: recordId }), 409, 'Delete or reassign the bills linked to this vendor first.')
     }
     const result = await records[section].deleteOne({ _id: recordId, updatedAt: version })
     must(result.deletedCount, 409, 'This record changed or was already deleted. Refresh and try again.')
     // Frees the client's connected accounts for another client.
-    if (section === 'clients') await Promise.all([ClientSocial.deleteOne({ client: recordId }), SocialInvite.deleteMany({ client: recordId })])
+    if (section === 'clients') await Promise.all([ClientSocial.deleteOne({ client: recordId }), FixedWork.deleteMany({ client: recordId }), SocialInvite.deleteMany({ client: recordId })])
     res.json({ deleted: true })
   })
   app.patch('/api/records/:section/:id', async (req, res) => {
@@ -472,6 +482,7 @@ export function mountWorkspace(app) {
       if (section === 'bills') {
         const { version } = z.object({ version: z.iso.datetime().optional() }).parse(req.body)
         filter.updatedAt = version || current.updatedAt
+        must(!current.payout || (data.vendor === current.vendor && data.title === current.title && data.amount === current.amount), 409, 'The vendor, reference and amount come from an approved camera payment.')
         if (current.payments?.length) {
           must(data.vendor === current.vendor && data.title === current.title, 409, 'The vendor and invoice reference are fixed once a payment is recorded.')
           must(data.amount > billPaid(current), 422, 'The invoice total must exceed the amount already paid.')
@@ -483,7 +494,7 @@ export function mountWorkspace(app) {
       update = { $set: data }
     }
     const saved = section === 'projects'
-      ? await saveWithContent({ model, filter, update, project: current.toObject(), items: content, release })
+      ? await saveWithContent({ model, filter, update, project: current.toObject(), items: content, release, reviewer: req.user })
       : await model.findOneAndUpdate(filter, update, { new: true, runValidators: true })
     must(saved, 409, filter['voiceMessages.19']
       ? 'The project changed or reached its voice message limit. Refresh and try again, or send the written update alone.'

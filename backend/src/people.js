@@ -47,7 +47,7 @@ function assigned(roles) {
 }
 
 const starters = [
-  ['Video Editor', 'staff', 'content'], ['Graphic Designer', 'staff', 'content'], ['Cameraman', 'staff', 'shoot'], ['Director / DOP', 'staff', 'shoot'],
+  ['Video Editor', 'staff', 'content'], ['Graphic Designer', 'staff', 'content'], ['Cameraman', 'staff', 'camera'], ['Director / DOP', 'staff', 'shoot'],
   ['Script Writer', 'staff', 'script'], ['Social Media Manager', 'staff', 'social'], ['Marketing', 'staff', 'general'], ['Tech', 'staff', 'general'], ['Intern', 'staff', 'general'], ['Manager', 'manager', 'general'],
   ['HR', 'hr', 'general'], ['Accounts', 'account_manager', 'general'], ['Client', 'client', 'general']
 ]

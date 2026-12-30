@@ -65,7 +65,18 @@ async function checkOwner(projectId, user, version) {
 const driveView = fileId => 'https://drive.google.com/file/d/' + fileId + '/view'
 
 // A session is bound to one person and one target, so its key cannot be used elsewhere.
-export async function beginDriveUpload({ file, target, owner, nameFor }) {
+export async function createDriveFolder(name) {
+  const config = settings()
+  must(config.enabled, 503, 'Google Drive is not connected. Ask your admin to check the Drive connection.')
+  const response = await driveRequest('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + await googleToken(config), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, '-').slice(0, 180), parents: [config.folderId], mimeType: 'application/vnd.google-apps.folder' })
+  })
+  const saved = response.ok ? await response.json() : {}
+  must(/^[\w-]+$/.test(saved.id || ''), 503, 'Drive could not create a folder. Ask your admin to check the Drive connection.')
+  return saved.id
+}
+export async function beginDriveUpload({ file, target, owner, nameFor, parent }) {
   const config = settings()
   must(config.enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
   for (const [key, session] of sessions) if (session.expires < Date.now() && !session.busy) sessions.delete(key)
@@ -80,7 +91,7 @@ export async function beginDriveUpload({ file, target, owner, nameFor }) {
     if (file.size === 0) {
       const response = await driveRequest('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
         method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, parents: [config.folderId], mimeType: file.type })
+        body: JSON.stringify({ name, parents: [parent || config.folderId], mimeType: file.type })
       })
       must(response.ok, 503, 'Drive could not create the empty file.')
       const saved = await response.json()
@@ -91,7 +102,7 @@ export async function beginDriveUpload({ file, target, owner, nameFor }) {
     const response = await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink', {
       method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json',
         'X-Upload-Content-Type': file.type, 'X-Upload-Content-Length': String(file.size) },
-      body: JSON.stringify({ name, parents: [config.folderId] })
+      body: JSON.stringify({ name, parents: [parent || config.folderId] })
     })
     const location = response.headers.get('location') || ''
     must(response.ok && location.startsWith('https://www.googleapis.com/upload/drive/v3/files?'),

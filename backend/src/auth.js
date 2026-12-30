@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs'
 import nodemailer from 'nodemailer'
 import { z } from 'zod'
 import { specialties, specialtyLabel } from '../../shared/workspace.js'
-import { Session, User } from './db.js'
+import { onlyCamera } from '../../shared/work.js'
+import { Session, User, records } from './db.js'
 import { administrator, management, must } from './access.js'
 import { isSocialManager } from '../../shared/content-calendar.js'
 
@@ -41,6 +42,13 @@ function clientMayOpen({ method, path, user }) {
       /^\/content-calendar\/[a-f\d]{24}\/files\/\d+(\/(view|thumbnail))?$/.test(path)
   }
   return (method === 'PATCH' && ['/me', '/me/password'].includes(path)) || (method === 'POST' && path === '/logout')
+}
+
+// Camera people see their shoots, drop box and payments. A project step that is already theirs stays open, so running projects do not get stuck.
+function cameraMayOpen({ method, path }) {
+  if (/^\/(camera|media)(\/|$)/.test(path)) return true
+  if (method === 'GET') return ['/me', '/team', '/workspace', '/project-handoffs', '/handoff-drive', '/health'].includes(path) || /^\/team\/[a-f\d]{24}\/avatar$/.test(path) || /^\/projects\/[a-f\d]{24}\/voice\//.test(path)
+  return (method === 'PATCH' && (['/me', '/me/password'].includes(path) || /^\/records\/projects\/[a-f\d]{24}$/.test(path))) || (method === 'POST' && path === '/logout') || /^\/projects\/[a-f\d]{24}\/drive-uploads(\/|$)/.test(path)
 }
 
 async function startSession(res, user, status = 200) {
@@ -84,6 +92,7 @@ export function mountAuth(app) {
     req.user = req.session && await User.findById(req.session.user)
     must(req.user?.active && !req.user.deletedAt, 401, 'Sign in with an active account to continue.')
     must(req.user.role !== 'client' || clientMayOpen(req), 403, 'This is not available to client accounts.')
+    must(!onlyCamera(req.user) || cameraMayOpen(req), 403, 'This is not available to camera accounts.')
     next()
   })
   app.get('/api/me', (req, res) => res.json(safeUser(req.user)))
@@ -137,6 +146,10 @@ export function mountAuth(app) {
   app.get('/api/team', async (req, res) => {
     // Client accounts are not teammates, so they never appear in assignment lists.
     const filter = { deletedAt: null, role: { $ne: 'client' }, ...(administrator(req.user) ? {} : { active: true }) }
+    if (onlyCamera(req.user)) {
+      const projects = await records.projects.find({ 'workflow.assignee': req.user.id }).select('workflow').lean()
+      filter._id = { $in: [req.user.id, ...projects.flatMap(project => project.workflow.map(step => step.assignee)).filter(value => id.safeParse(value).success)] }
+    }
     const users = await User.find(filter).sort({ name: 1 })
     res.json(users.map(user => management(req.user) ? safeUser(user) : publicPerson(user)))
   })

@@ -28,12 +28,17 @@ export const calendarItemSchema = new Schema({
     ready: { type: Boolean, default: false, validate: function (value) { return !value || this.attachments.length > 0 } },
     // Files sent by an editor before a review stage. They become ready when the review passes.
     awaitingApproval: { type: Boolean, default: false },
+    // Decided by a manager and an admin after the files are ready. Content that was ready before approvals existed has none.
+    review: { type: new Schema({ state: { type: String, enum: ['waiting', 'approved', 'rejected'], required: true }, approvals: [{ _id: false, role: String, by: String, name: String, at: Date }], comment: String, name: String, at: Date }, { _id: false }), default: undefined },
+    reviewLog: { type: [{ _id: false, action: String, role: String, by: String, name: String, comment: String, at: Date }], default: undefined },
     // Where the content came from. The title is kept so it still reads well if the project or task is deleted.
     source: { type: new Schema({ type: { type: String, enum: ['project', 'task'], required: true }, id: id(), title: String, step: Number }, { _id: false }), default: undefined },
     destinations: { type: [destination], required: true, validate: function (values) { return (values.length > 0 || (!this.date && Boolean(this.clientId))) && values.length <= 100 && !hasDuplicateDestinations(values) && (this.ready || values.every(value => value.status !== 'posted')) } }
 }, { timestamps: true, optimisticConcurrency: true })
 calendarItemSchema.index({ date: 1, projectId: 1 })
 calendarItemSchema.index({ 'source.id': 1 })
+calendarItemSchema.index({ createdBy: 1, updatedAt: -1 })
+calendarItemSchema.index({ 'review.state': 1 })
 calendarItemSchema.index({ socialManagerIds: 1, date: 1 })
 
 export const monthlyTargetSchema = new Schema({ clientId: id(), month: { type: String, required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ }, video: { type: Number, required: true, min: 0, max: 10000, validate: Number.isInteger }, graphic: { type: Number, required: true, min: 0, max: 10000, validate: Number.isInteger } }, { timestamps: true, optimisticConcurrency: true })
