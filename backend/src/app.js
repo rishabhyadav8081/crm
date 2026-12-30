@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { must } from './access.js'
 import { mountAuth } from './auth.js'
 import { mountClientBilling } from './client-billing.js'
+import { mountSocial } from './social.js'
+import { mountSocialFiles } from './social-files.js'
 import { mountClientPortal } from './client-portal.js'
 import { mountPeople } from './people.js'
 import { mountAlerts } from './alerts.js'
@@ -36,6 +38,8 @@ app.patch('/api/records/projects/:id', express.json({ limit: '800kb' }))
 app.post(['/api/records/projects', '/api/workflow-templates'], express.json({ limit: '800kb' }))
 app.put('/api/workflow-templates/:id', express.json({ limit: '800kb' }))
 app.post('/api/client-billing/import', express.json({ limit: '800kb' }))
+app.post('/api/social/covers', express.json({ limit: '4mb' }))
+app.put(/^\/api\/content-calendar\/[a-f\d]{24}\/publish$/, express.json({ limit: '800kb' }))
 app.use('/api', express.json({ limit: '32kb' }))
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store')
@@ -63,6 +67,8 @@ mountCampaigns(app)
 mountContentCalendar(app)
 mountClientPortal(app)
 mountClientBilling(app)
+mountSocial(app)
+mountSocialFiles(app)
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }))
 const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))

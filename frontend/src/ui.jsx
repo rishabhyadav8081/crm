@@ -153,7 +153,7 @@ export function Badge({ status }) {
     Production: 'orange', Editing: 'purple', 'Manager review': 'blue', Complete: 'green', Completed: 'green',
     Pending: 'orange', Approved: 'green', Declined: 'red', Rejected: 'red', Unpaid: 'orange', 'Partially paid': 'blue', Paid: 'green',
     Active: 'green', Suspended: 'orange', Overdue: 'red', Resolved: 'green',
-    Sent: 'blue', Accepted: 'green', Expired: 'orange', Invoiced: 'purple', 'Waiting for approval': 'orange', 'On hold': 'orange', Posted: 'green', 'Partly posted': 'blue', Scheduled: 'blue',
+    Connected: 'green', 'Needs reconnecting': 'red', 'Posting now': 'purple', 'Not posted': 'red', 'Please check': 'orange', Sent: 'blue', Accepted: 'green', Expired: 'orange', Invoiced: 'purple', 'Waiting for approval': 'orange', 'On hold': 'orange', Posted: 'green', 'Partly posted': 'blue', Scheduled: 'blue',
     Blocked: 'red', Assigned: 'blue', 'In progress': 'purple', 'Open blocker': 'red', 'Needs your attention': 'red'
   }[status] || 'neutral'
   return <span className={'badge ' + color}><i />{status}</span>

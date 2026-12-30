@@ -107,6 +107,22 @@ Staff whose job title contains "Social Media" or "SMM" see all ready content. Th
 
 They take an item, download its files, post it manually and mark each platform as posted. Once someone has taken an item, only they or a manager can schedule it or record posting. The CRM does not publish to social media.
 
+### Automatic posting
+
+Content that is ready and belongs to one client can go out by itself on Instagram, Facebook, YouTube, LinkedIn and X. Drop it on a date, choose the platforms, title, description and time, and select **Schedule** or **Post now**. A set can be one carousel or separate posts, each with its own title, description and time. Videos can have a cover from the video or from a picture. Platforms that are not connected stay on the calendar as a reminder to post by hand.
+
+- **Social accounts** (admins and managers) lists the platforms, clients and connected accounts. Only admins can enter app keys. Keys and sign-ins are saved encrypted.
+- **Clients > a client > Social profiles** sets the link and the account to post from for each platform. The calendar always uses the current choice, also for posts that are already scheduled. An account can belong to one client only.
+- The server checks for due posts every 20 seconds, so it must be running at the posting time. A post more than three hours late is not sent; it shows as **Not posted**.
+- If a platform does not confirm a post, the CRM never sends it again by itself. It shows **Please check** and asks whether the post is there.
+- Pictures are turned into JPEG for the platforms. Shapes that Instagram does not accept get a blurred border; nothing is cropped.
+
+Each platform app needs this redirect address: `https://<your CRM address>/api/social/callback/` followed by `meta`, `google`, `linkedin` or `x`. The setup screen shows and copies it. The address comes from `APP_ORIGIN`, which must be the public HTTPS address because Instagram and Facebook download files from it.
+
+Set `SOCIAL_KEY` to a long random value to encrypt the keys with it. Without it, the CRM uses `DRIVE_CLIENT_SECRET`, or else `MONGODB_URI`. If that value changes, enter the app keys and connect the accounts again.
+
+Limits set by the platforms: YouTube keeps uploads private until Google has audited the app; LinkedIn company Pages need approval for the Community Management API; X charges for each post; Instagram accounts must be professional and linked to a Facebook Page.
+
 ### Access
 
 Managers see everything. Other staff see the content they added and the content of their projects. People who only write scripts, and people with only HR or Accounts access, do not have the calendar. Creators can delete their own content while it is in the box; otherwise only an administrator can delete it. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlarmClock, CalendarDays, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, ShieldCheck, FolderKanban, LayoutDashboard, Menu, ReceiptText, Settings, Store, UsersRound, Wallet, X } from 'lucide-react'
+import { AlarmClock, CalendarDays, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, ShieldCheck, FolderKanban, LayoutDashboard, Menu, ReceiptText, Settings, Share2, Store, UsersRound, Wallet, X } from 'lucide-react'
 import { isScriptWriter } from '../../shared/content-calendar.js'
 import { accountsAccess, addsExpenses, management, managesPeople, accessLabel, assignments, sections } from '../../shared/workspace.js'
 import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
@@ -11,6 +11,7 @@ import { RecordDetail, RecordsView } from './Records.jsx'
 import { Team } from './Team.jsx'
 import { MyExpenses } from './MyExpenses.jsx'
 import { People } from './People.jsx'
+import { SocialAccounts } from './SocialAccounts.jsx'
 import { BillingSettings } from './BillingSettings.jsx'
 import { ClientInvoices } from './ClientInvoices.jsx'
 import { ClientPortal } from './ClientPortal.jsx'
@@ -27,12 +28,12 @@ import { useHandoffNotices } from './useHandoffNotices.js'
 import './style.css'
 
 const navigation = [
-  ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['calendar', CalendarDays], ['tasks', ClipboardList], ['alerts', AlarmClock], ['clients', Building2], ['team', UsersRound]]],
+  ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['calendar', CalendarDays], ['tasks', ClipboardList], ['alerts', AlarmClock], ['clients', Building2], ['social', Share2], ['team', UsersRound]]],
   ['Operations', [['purchases', ClipboardList], ['my-expenses', Wallet]]],
   ['Administration', [['people', ShieldCheck]]],
   ['Accounts', [['accounts', LayoutDashboard], ['accounts-analytics', ChartNoAxesCombined], ['campaigns', FolderKanban], ['client-invoices', Wallet], ['vendors', Store], ['bills', ReceiptText], ['expenses', Wallet], ['billing-settings', Settings]]]
 ]
-const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', people: 'Users & roles', 'my-expenses': 'My expenses', 'client-invoices': 'Invoices & quotations', 'billing-settings': 'Billing settings', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
+const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', people: 'Users & roles', 'my-expenses': 'My expenses', 'client-invoices': 'Invoices & quotations', 'billing-settings': 'Billing settings', social: 'Social accounts', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
 const label = (page, user) => page === 'active' && user.role === 'admin' ? 'Project monitor' : sections[page]?.label || labels[page]
 const currentPage = () => location.hash.slice(1) || 'active'
 
@@ -64,8 +65,8 @@ function Workspace({ user, onLogout, onProfile }) {
   const groups = navigation.filter(([name]) => name === 'Accounts' ? accountsAccess(user) : name !== 'Administration' || managesPeople(user))
     .map(([name, items]) => [name, items.filter(([value]) => value !== 'my-expenses' || addsExpenses(user))])
     .map(([name, items]) => [name, name === 'Workspace' && !management(user)
-      ? items.filter(([value]) => !['clients', 'overview', ...(['account_manager', 'hr'].includes(user.role) || isScriptWriter(user) ? ['calendar'] : [])].includes(value)) : items])
-  const [section, routeId, routeMode] = page.split('/')
+      ? items.filter(([value]) => !['clients', 'social', 'overview', ...(['account_manager', 'hr'].includes(user.role) || isScriptWriter(user) ? ['calendar'] : [])].includes(value)) : items])
+  const [section, routeId, routeMode] = page.split('?')[0].split('/')
   const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : 'active'
   const project = selected === 'projects' && routeId ? workspace?.projects.find(item => item._id === routeId) : null
 
@@ -189,6 +190,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'campaigns' ? <Campaigns open={open} entries={workspace} user={user} planId={routeId} returnMonth={routeMode} go={go} />
           : selected === 'accounts-analytics' ? <AccountsAnalytics data={workspace} routeMonth={routeId} go={go} open={open} refreshKey={refreshKey} />
           : selected === 'accounts' ? <Accounts data={workspace} add={add} open={open} go={go} />
+          : selected === 'social' ? <SocialAccounts user={user} />
           : selected === 'client-invoices' ? <ClientInvoices user={user} />
           : selected === 'billing-settings' ? <BillingSettings />
           : selected === 'my-expenses' ? <MyExpenses items={workspace.myExpenses || []} add={() => add('expenses')} />

@@ -33,13 +33,17 @@ function Card({ item, readyLabel, clientNames, onSelect, startDrag, endDrag }) {
   const state = contentState(item)
   const Icon = kindIcons[item.kind] || FileText
   const names = [...new Set(item.destinations.map(value => clientNames[value.clientId] || 'Unknown client'))]
+  // Automatic posts replace the general state with their time, or with what went wrong.
+  const posts = item.posts || [], stuck = posts.some(post => ['failed', 'check'].includes(post.state))
+  const times = [...new Set(posts.filter(post => ['scheduled', 'working'].includes(post.state)).map(post => post.time))].sort()
+  const plan = stuck ? 'Not posted, open to fix' : times.length ? 'Posts at ' + times[0] + (times.length > 1 ? ' + ' + (times.length - 1) + ' more' : '') : ''
   return <button type="button" className={'cc-item cc-' + state.key} onClick={() => onSelect(item)}
     draggable={Boolean(startDrag && item.canSchedule && !item.locked)} onDragStart={event => startDrag(event, item)} onDragEnd={endDrag}>
     <MediaCollage item={item} compact />
     <span className="cc-title">{!item.attachments.length && <Icon size={14} aria-hidden="true" />}{item.title}</span>
     {item.isSet && <span className="cc-set"><Layers size={12} aria-hidden="true" />Set of {item.attachments.length}</span>}
     <span className="cc-clients">{names.join(', ')}</span>
-    <span className="cc-state">{state.key === 'ready' && readyLabel || state.label}</span>
+    <span className={'cc-state' + (stuck ? ' cc-stuck-state' : '')}>{plan || (state.key === 'ready' && readyLabel) || state.label}</span>
   </button>
 }
 

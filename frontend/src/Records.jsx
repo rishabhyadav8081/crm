@@ -1,7 +1,8 @@
 import { management, accountsAccess } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useState } from 'react'
-import { ArrowUpRight, Download, Pencil, Plus, Search, RefreshCw, ClipboardCheck, Play, CheckCircle2 } from 'lucide-react'
+import { ArrowUpRight, Download, Pencil, Plus, Search, RefreshCw, ClipboardCheck, Play, CheckCircle2, Share2 } from 'lucide-react'
+import { ClientProfiles } from './SocialAccounts.jsx'
 import { assignments, billBalance, billPaid, billStatus, contributorSubmitted, currentHandoff, paymentMethods, projectOwner, projectStepState, sections, stages, substageKey } from '../../shared/workspace.js'
 import { amount, api, Badge, dateKey, Dialog, Empty, formatDate, formatMonth, MoneyInput, MonthPicker, nameOf, Person, paise, sum, titleOf, today, latestFirst, RowNumber } from './ui.jsx'
 
@@ -281,6 +282,7 @@ export function RecordsView({ section, vendorId, expenseMonth, setExpenseMonth, 
   </>
 }
 export function RecordDetail({ section, record, data, team, user, close, edit, change, viewBills, addBill }) {
+  const [social, setSocial] = useState(false)
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
   const [paying, setPaying] = useState('')
@@ -420,6 +422,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
     (!isBill || key !== 'amount') && (!optional || (type === 'money' ? record[key] != null : record[key])))
   const paid = isBill ? billPaid(record) : 0
   const balance = isBill ? billBalance(record) : 0
+  if (social) return <ClientProfiles client={record} close={() => setSocial(false)} saved={async () => { setSocial(false) }} />
   return <Dialog title={record.title} context={sections[section].label} className="record-dialog"
     status={isBill ? billStatus(record, today()) : record.status} close={close} busy={working}>
     <div className="detail-body">
@@ -462,6 +465,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
       {section === 'bills' && manage && !paying && <a className="button secondary"
         href={'/api/bills/' + record._id + '/invoice.pdf'} download><Download size={15} /> Download invoice PDF</a>}
       {editable && !paying && <button type="button" className="button secondary" disabled={working} onClick={edit}><Pencil size={15} />Edit</button>}
+      {section === 'clients' && <button type="button" className="button primary" onClick={() => setSocial(true)}><Share2 size={15} />Social profiles</button>}
       {section === 'vendors' && <>
         <button type="button" className="button secondary" onClick={() => viewBills(record._id)}>View bills</button>
         {manage && <button type="button" className="button primary" onClick={() => addBill(record._id)}>New bill</button>}
