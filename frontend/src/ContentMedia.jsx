@@ -7,16 +7,20 @@ const icons = { image: Image, video: Clapperboard, audio: FileAudio }
 const fileUrl = (item, file, view = '') => '/api' + calendarPath + '/' + item.id + '/files/' + file.index + view
 
 // Drive creates thumbnails a little after upload. Until then, show the file itself.
-export function MediaThumb({ item, file }) {
+// `backdrop` fills the space around a picture with a blurred copy, so any shape fits a tile without being cut.
+export function MediaThumb({ item, file, backdrop = false }) {
   const type = previewType(file.name)
   const steps = file.link ? [] : ['thumbnail', ...(type === 'image' || type === 'video' ? ['original'] : [])]
   const [step, setStep] = useState(0)
   const next = () => setStep(value => value + 1)
   const Icon = icons[type] || FileText
+  const source = steps[step] && fileUrl(item, file, steps[step] === 'thumbnail' ? '/thumbnail' : '/view')
+  const picture = source && !(steps[step] === 'original' && type === 'video')
   return <span className="cm-thumb">
+    {backdrop && picture && <img className="cm-backdrop" alt="" loading="lazy" draggable={false} src={source} />}
     {!steps[step] ? <span className="cm-icon"><Icon size={24} aria-hidden="true" /></span>
       : steps[step] === 'original' && type === 'video' ? <video src={fileUrl(item, file, '/view') + '#t=0.1'} muted playsInline preload="metadata" tabIndex={-1} onError={next} />
-        : <img alt="" loading="lazy" draggable={false} src={fileUrl(item, file, steps[step] === 'thumbnail' ? '/thumbnail' : '/view')} onError={next} />}
+        : <img alt="" loading="lazy" draggable={false} src={source} onError={next} />}
     {type === 'video' && steps[step] && <span className="cm-play"><Play size={16} fill="currentColor" aria-hidden="true" /></span>}
   </span>
 }
