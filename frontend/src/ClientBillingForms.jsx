@@ -24,7 +24,7 @@ export function useSaving(action) {
   async function run(...values) {
     setWorking(true)
     setError('')
-    try { await action(...values) } catch (problem) { setError(problem.message); setWorking(false) }
+    try { await action(...values) } catch (problem) { setError(problem.message) } finally { setWorking(false) }
   }
   return { working, error, setError, run }
 }
@@ -66,19 +66,39 @@ export function BillingFields({ value, set, seller, quotation = false, children 
 }
 
 // Opens empty, with a saved invoice, or with what was quoted.
-export function InvoiceForm({ invoice, quotation, data, close, save }) {
+export const billedWith = (data, client) => data.profiles.find(profile => profile.clients.includes(client))?.clients || [client]
+export const projectsFor = (data, client) => data.projects.filter(project => !client || !project.client || billedWith(data, project.client).includes(client))
+// The billing company of a client, without the items of its monthly invoice.
+export function companyOf(data, client) {
+  const profile = data.profiles.find(item => item.clients.includes(client)), record = data.clients.find(item => item._id === client)
+  return { billTo: profile ? { ...blank.billTo, ...profile.billTo } : { ...blank.billTo, name: record?.title || '' }, placeOfSupply: profile?.placeOfSupply || blank.placeOfSupply, shipTo: Boolean(profile?.shipTo) }
+}
+export function ProjectField({ data, value, set, onProject }) {
+  const options = projectsFor(data, value.client === 'new' ? '' : value.client)
+  return <label className="wide">Project<small>Optional. Groups the invoices of one event or job.</small><select value={value.project} onChange={event => {
+    const project = data.projects.find(item => item._id === event.target.value)
+    set({ project: event.target.value })
+    if (project?.client && !value.client) onProject(project.client)
+  }}><option value="">No project</option>{options.map(project => <option key={project._id} value={project._id}>{project.title}</option>)}</select></label>
+}
+
+export function InvoiceForm({ invoice, quotation, project, data, close, save }) {
   const { settings, clients, profiles } = data
   const locked = invoice && (invoice.payments.length > 0 || invoice.reminders.length > 0)
   const [version, setVersion] = useState(0)
-  const [value, setValue] = useState(() => invoice ? { ...fromSource(invoice), client: invoice.client, number: invoice.number, invoiceDate: invoice.invoiceDate, date: invoice.date, subject: invoice.subject || '', notes: invoice.notes || '' }
-    : quotation ? { ...fromSource(quotation), client: clients.some(client => client._id === quotation.client) ? quotation.client : 'new', newClient: quotation.billTo.name, number: data.nextNumber, invoiceDate: today(),
+  const [value, setValue] = useState(() => invoice ? { ...fromSource(invoice), client: invoice.client, project: invoice.project || '', number: invoice.number, invoiceDate: invoice.invoiceDate, date: invoice.date, subject: invoice.subject || '', notes: invoice.notes || '' }
+    : quotation ? { ...fromSource(quotation), project: quotation.project || '', client: clients.some(client => client._id === quotation.client) ? quotation.client : 'new', newClient: quotation.billTo.name, number: data.nextNumber, invoiceDate: today(),
       date: addDays(today(), profiles.find(item => item.clients.includes(quotation.client))?.termsDays ?? 0), subject: quotation.subject || '', notes: settings.notes }
-    : { ...blank, items: [line()], client: '', number: data.nextNumber, invoiceDate: today(), date: today(), subject: '', notes: settings.notes })
+    : { ...blank, ...(project?.client ? companyOf(data, project.client) : {}), items: [line()], client: project?.client || '', project: project?._id || '', number: data.nextNumber, invoiceDate: today(), date: today(), subject: '', notes: settings.notes })
   const set = values => setValue(current => ({ ...current, ...values }))
   const { working, error, run } = useSaving(save)
   function choose(client) {
     const profile = profiles.find(item => item.clients.includes(client))
-    if (invoice || quotation) return set({ client })
+    const kept = projectsFor(data, client === 'new' ? '' : client).some(item => item._id === value.project) ? value.project : ''
+    if (invoice || quotation) return set({ client, project: kept })
+    // Work for a project is extra, so only the company is filled in and not the monthly items.
+    if (kept) return set({ client, ...companyOf(data, client) })
+    set({ project: '' })
     if (profile) set({ client, ...fromSource(profile), date: addDays(value.invoiceDate, profile.termsDays), subject: subjectFor(profile.subject, value.invoiceDate) })
     else set({ client, ...blank, billTo: { ...blank.billTo, name: clients.find(item => item._id === client)?.title || '' }, items: [line()], subject: '' })
     // Amount boxes keep their own text, so they are drawn again for the new client.
@@ -87,11 +107,12 @@ export function InvoiceForm({ invoice, quotation, data, close, save }) {
   const days = value.date && value.invoiceDate ? daysBetween(value.invoiceDate, value.date) : -1
   return <Dialog title={invoice ? 'Edit invoice' : quotation ? 'Create invoice' : 'New invoice'} context={quotation && 'From quotation ' + quotation.number} close={close} busy={working} className="ci-form"><form className="form-grid" onSubmit={event => {
     event.preventDefault()
-    const { client, number, invoiceDate, date, subject, notes } = value
-    void run({ ...billingFields(value), ...(client === 'new' ? { newClient: value.newClient } : { client }), number, invoiceDate, date, subject, notes })
+    const { client, project: group, number, invoiceDate, date, subject, notes } = value
+    void run({ ...billingFields(value), ...(client === 'new' ? { newClient: value.newClient } : { client }), project: group, number, invoiceDate, date, subject, notes })
   }}>
     <label className="wide">Client<select required disabled={locked} value={value.client} onChange={event => choose(event.target.value)}><option value="">Select client</option>{quotation && <option value="new">Add as a new client</option>}{clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>
     {value.client === 'new' && <label className="wide">New client’s name in the CRM<input required minLength={2} maxLength={160} value={value.newClient} onChange={event => set({ newClient: event.target.value })} /></label>}
+    <ProjectField data={data} value={value} set={set} onProject={client => set({ client, ...(invoice || quotation ? {} : companyOf(data, client)) })} />
     <label>Invoice number<input required maxLength={60} value={value.number} onChange={event => set({ number: event.target.value })} /></label>
     <label>Invoice date<input type="date" required value={value.invoiceDate} onChange={event => { const next = event.target.value; set({ invoiceDate: next, ...(next && days >= 0 ? { date: addDays(next, days) } : {}) }) }} /></label>
     <label>Terms<select value={paymentTerms.includes(days) ? days : ''} onChange={event => event.target.value !== '' && value.invoiceDate && set({ date: addDays(value.invoiceDate, Number(event.target.value)) })}>
@@ -158,7 +179,7 @@ export function MonthlyDialog({ data, nameOf, close, save, addDetails }) {
   const { working, error, setError, run } = useSaving(save)
   const month = invoiceDate.slice(0, 7)
   const monthly = data.profiles.filter(profile => profile.monthly)
-  const billed = profile => data.invoices.find(invoice => profile.clients.includes(invoice.client) && invoice.invoiceDate.startsWith(month))
+  const billed = profile => data.invoices.find(invoice => !invoice.project && !invoice.fromQuotation && profile.clients.includes(invoice.client) && invoice.invoiceDate.startsWith(month))
   const chosen = invoiceDate ? monthly.filter(profile => !billed(profile) && !skipped.includes(profile._id)) : []
   const numbers = data.invoices.map(invoice => invoice.number)
   const numberOf = {}

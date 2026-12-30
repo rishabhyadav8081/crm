@@ -1,3 +1,5 @@
+import { billBalance, billPaid } from './workspace.js'
+
 // GST invoice rules shared by the form, the server and the PDF. Money is in paise.
 export const gstStates = {
   '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi',
@@ -74,4 +76,12 @@ function words(value) {
 export function amountInWords(paise) {
   const rupees = Math.floor(paise / 100), rest = paise % 100
   return 'Indian Rupee ' + (rupees ? words(rupees) : 'Zero') + (rest ? ' and ' + words(rest) + ' Paise' : '') + ' Only'
+}
+
+// What a project has cost the client so far. Quoted work counts separately until it is invoiced.
+export function projectTotals(project, invoices, quotations = [], today = '') {
+  const own = invoices.filter(invoice => invoice.project === project._id)
+  const quoted = quotations.filter(quotation => quotation.project === project._id && ['Draft', 'Sent', 'Accepted'].includes(quotationStatus(quotation, today)))
+  const sum = (list, value) => list.reduce((total, item) => total + value(item), 0)
+  return { invoices: own, billed: sum(own, invoice => invoice.amount), paid: sum(own, billPaid), due: sum(own, billBalance), quoted: sum(quoted, quotation => quotation.amount) }
 }

@@ -51,6 +51,12 @@ Open **Accounts > Invoices & quotations > Quotations** to send a price before wo
 
 **Create invoice** opens the quoted details as an invoice, where everything can still be changed. Someone new is added as a client at that point. A quotation becomes an invoice only once, and deleting that invoice makes the quotation available again. Quotations are never shown in the client portal.
 
+### Billing projects
+
+The **Projects** section groups the invoices and quotations of one event or job. It shows what was quoted, invoiced, received and is still due. The client sees the total, paid and due amounts of each project with bills on their Bills page, never its notes or quotations. Everything in a project belongs to one client, or to clients that are billed together. Deleting a project keeps its invoices.
+
+Invoices in a project, or made from a quotation, do not count as the client's monthly invoice. These projects are separate from the production **Projects** page.
+
 ### GST invoices
 
 People with Accounts access change all of this in **Accounts > Billing settings**.

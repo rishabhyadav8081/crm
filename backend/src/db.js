@@ -84,7 +84,7 @@ export const BillingSettings = mongoose.model('BillingSettings', new Schema({ ke
 
 // Money a client owes us. Vendor bills are kept separately in records.bills. `date` is the due date in both.
 const clientInvoiceSchema = new Schema({
-  client: String, number: { type: String, unique: true }, title: String, amount: Number, invoiceDate: String, date: String, notes: String, owner: String,
+  client: String, project: String, fromQuotation: Boolean, number: { type: String, unique: true }, title: String, amount: Number, invoiceDate: String, date: String, notes: String, owner: String,
   // What was printed on the invoice. Later changes to a company's details never change an invoice that was already sent.
   seller: { type: companyFields, default: undefined }, billTo: { type: partyFields, default: undefined }, shipTo: Boolean, placeOfSupply: String,
   subject: String, poNumber: String, items: { type: itemFields, default: undefined }, discount: Number, taxRate: Number,
@@ -92,15 +92,21 @@ const clientInvoiceSchema = new Schema({
   reminders: [{ message: String, at: Date, actor: String, actorId: String, emailed: Boolean }]
 }, timestamps)
 clientInvoiceSchema.index({ client: 1, date: -1 })
+clientInvoiceSchema.index({ project: 1 })
 export const ClientInvoice = mongoose.model('ClientInvoice', clientInvoiceSchema)
 
 // A price offered before the work is agreed. `client` is empty for someone new, and `invoice` is set once it becomes an invoice.
 const quotationSchema = new Schema({
-  client: String, number: { type: String, unique: true }, title: String, amount: Number, date: String, validUntil: String, phone: String,
+  client: String, project: String, number: { type: String, unique: true }, title: String, amount: Number, date: String, validUntil: String, phone: String,
   status: { type: String, enum: ['Draft', 'Sent', 'Accepted', 'Declined'] }, invoice: String, seller: companyFields, billTo: partyFields, shipTo: Boolean,
   placeOfSupply: String, subject: String, poNumber: String, items: itemFields, discount: Number, taxRate: Number, notes: String, owner: String
 }, timestamps)
+quotationSchema.index({ project: 1 })
 export const Quotation = mongoose.model('Quotation', quotationSchema)
+
+// Groups the invoices and quotations of one event or job. Production projects with stages are kept in records.projects.
+const billingProjectSchema = new Schema({ title: String, client: String, date: String, notes: String, owner: String }, timestamps)
+export const BillingProject = mongoose.model('BillingProject', billingProjectSchema)
 
 // Remembers which project a file was uploaded for, so a pasted link can never pass as one of our uploads.
 export const DriveUpload = mongoose.model('DriveUpload', new Schema({
@@ -133,7 +139,7 @@ export async function connect(uri) {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000
   })
-  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, BillingProfile, BillingSettings, Quotation, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
+  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, BillingProfile, BillingSettings, Quotation, BillingProject, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
   // Several people can now have Accounts, so remove the old one-person rule from existing databases.
   await User.collection.dropIndex('single_account_manager').catch(error => { if (error.codeName !== 'IndexNotFound') throw error })
   return mongoose.connection.name

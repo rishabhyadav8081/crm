@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { requestStage } from '../../shared/client-portal.js'
 import { management, must } from './access.js'
-import { ClientInvoice, ClientRequest, Task, records } from './db.js'
+import { BillingProject, ClientInvoice, ClientRequest, Task, records } from './db.js'
 import { billedTogether, sendInvoice } from './client-billing.js'
 import { activity, taskDetails, validateAssignees } from './tasks.js'
 
@@ -24,10 +24,12 @@ export function mountClientPortal(app) {
   })
   app.get('/api/client-portal', async (req, res) => {
     const client = req.user.client
-    const [company, requests, invoices] = await Promise.all([
+    const group = await billedTogether(client)
+    const [company, requests, invoices, projects] = await Promise.all([
       records.clients.findById(client).select('title').lean(),
       ClientRequest.find({ client }).sort({ createdAt: -1 }).limit(300).lean(),
-      ClientInvoice.find({ client: { $in: await billedTogether(client) } }).sort({ date: -1, _id: -1 }).limit(300).lean()
+      ClientInvoice.find({ client: { $in: group } }).sort({ date: -1, _id: -1 }).limit(300).lean(),
+      BillingProject.find({ client: { $in: group } }).select('title date').sort({ createdAt: -1 }).limit(300).lean()
     ])
     const tasks = await tasksFor(requests)
     res.json({
@@ -38,7 +40,8 @@ export function mountClientPortal(app) {
           createdAt: request.createdAt, stage: requestStage(request, task), reason: request.status === 'Declined' ? request.reason : undefined,
           plannedFor: task?.deadline, completedAt: completedAt(task) }
       }),
-      invoices: invoices.map(({ _id, number, title, amount, invoiceDate, date, notes, payments, reminders }) => ({ _id, number, title, amount, invoiceDate, date, notes,
+      projects: projects.map(({ _id, title, date }) => ({ _id, title, date })),
+      invoices: invoices.map(({ _id, project, number, title, amount, invoiceDate, date, notes, payments, reminders }) => ({ _id, project, number, title, amount, invoiceDate, date, notes,
         payments: payments.map(payment => ({ _id: payment._id, amount: payment.amount, date: payment.date, method: payment.method, reference: payment.reference })),
         reminder: reminders.length ? { message: reminders.at(-1).message, at: reminders.at(-1).at } : undefined }))
     })

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { BellRing, CalendarPlus, MessageCircle, Pencil, Plus, Printer, Trash2, Wallet } from 'lucide-react'
 import { billBalance, billPaid, billStatus, paymentMethods } from '../../shared/workspace.js'
 import { InvoiceForm, MonthlyDialog, whatsappLink } from './ClientBillingForms.jsx'
+import { ProjectDialogs, ProjectList } from './BillingProjects.jsx'
 import { QuotationDialogs, QuotationList } from './Quotations.jsx'
 import { amount, api, Badge, Dialog, Empty, formatDate, MoneyInput, paise, today } from './ui.jsx'
 import './client-portal.css'
@@ -9,7 +10,7 @@ import './client-portal.css'
 const path = '/client-invoices'
 const defaultReminder = invoice => 'Payment reminder: ' + amount(billBalance(invoice)) + ' for ' + invoice.title + (invoice.date < today() ? ' was due on ' : ' is due on ') + formatDate(invoice.date) + '.'
 
-function BillDetail({ invoice, client, names, quotation, admin, close, edit, call }) {
+function BillDetail({ invoice, client, names, quotation, project, admin, close, edit, call }) {
   const [mode, setMode] = useState('')
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -24,6 +25,7 @@ function BillDetail({ invoice, client, names, quotation, admin, close, edit, cal
   return <Dialog title={invoice.title} context={names + ' · Invoice ' + invoice.number} status={billStatus(invoice, today())} close={close} busy={working} className="cp-form"><div className="detail-body cp-detail">
     <dl className="cp-facts"><div><dt>Total</dt><dd>{amount(invoice.amount)}</dd></div><div><dt>Paid</dt><dd>{amount(billPaid(invoice))}</dd></div><div><dt>Balance</dt><dd>{amount(balance)}</dd></div>
       {invoice.billTo?.name && <div><dt>Billed to</dt><dd>{invoice.billTo.name}</dd></div>}
+      {project && <div><dt>Project</dt><dd>{project.title}</dd></div>}
       {quotation && <div><dt>From quotation</dt><dd>{quotation.number}</dd></div>}
       <div><dt>Invoice date</dt><dd>{formatDate(invoice.invoiceDate)}</dd></div><div><dt>Due date</dt><dd>{formatDate(invoice.date)}</dd></div></dl>
     {!mode && <div className="ci-actions">{balance > 0 && <><button type="button" className="button primary" onClick={() => { setError(''); setMessage(defaultReminder(invoice)); setMode('remind') }}><BellRing size={16} />Send reminder</button>
@@ -51,7 +53,7 @@ function BillDetail({ invoice, client, names, quotation, admin, close, edit, cal
   </div></Dialog>
 }
 
-// Two sections: quotations for proposals, and invoices for agreed work.
+// Invoices for agreed work, quotations for proposals, and projects that group both.
 export function ClientInvoices({ user }) {
   const [tab, setTab] = useState('invoices')
   const [data, setData] = useState(null)
@@ -59,6 +61,7 @@ export function ClientInvoices({ user }) {
   const [notice, setNotice] = useState('')
   const [client, setClient] = useState('')
   const [status, setStatus] = useState('')
+  const [project, setProject] = useState('')
   const [dialog, setDialog] = useState(null)
   const load = useCallback(async () => { try { setData(await api(path)); setError('') } catch (problem) { setError(problem.message) } }, [])
   useEffect(() => { void load() }, [load])
@@ -69,7 +72,8 @@ export function ClientInvoices({ user }) {
   // Clients billed through the same company share its bills.
   const namesOf = id => (profileOf(id)?.clients || [id]).map(nameOf).join(', ')
   const list = (data?.invoices || []).filter(invoice => !client || invoice.client === client || profileOf(client)?.clients.includes(invoice.client))
-  const visible = list.filter(invoice => !status || billStatus(invoice, now) === status)
+  const projectOf = id => data.projects.find(item => item._id === id)
+  const visible = list.filter(invoice => (!project || invoice.project === project) && (!status || billStatus(invoice, now) === status))
   const total = rows => rows.reduce((sum, invoice) => sum + billBalance(invoice), 0)
   const overdue = list.filter(invoice => billStatus(invoice, now) === 'Overdue')
   const selected = data?.invoices.find(invoice => invoice._id === dialog?.id)
@@ -87,28 +91,34 @@ export function ClientInvoices({ user }) {
     else await api(path, 'POST', values)
     await load()
     setNotice(selected ? 'Invoice updated.' : 'Invoice saved. ' + (clients.find(value => value._id === values.client)?.hasLogin ? 'The client can see it now.' : 'The client will see it once they have a login.'))
-    setDialog(selected ? { id: selected._id } : null)
+    back()
   }
+  // Forms opened from a project or an invoice return to it.
+  const back = () => setDialog(dialog?.from ? { project: dialog.from } : dialog?.id ? { id: dialog.id } : null)
   async function finish(message) { await load(); setDialog(null); setNotice(message) }
   return <>
-    <div className="page-head"><div><h1>Invoices & quotations</h1><p>{tab === 'invoices' ? 'Invoice your clients, record what they pay and send reminders.' : 'Send a price for new work, then turn it into an invoice when it is accepted.'}</p></div>
-      {tab === 'quotations' ? <button type="button" className="button primary" disabled={!data} onClick={() => open({ quote: 'new' })}><Plus size={17} />New quotation</button> : <div className="ci-actions"><button type="button" className="button secondary" disabled={!data} onClick={() => open({ monthly: true })}><CalendarPlus size={17} />Create monthly invoices</button>
+    <div className="page-head"><div><h1>Invoices & quotations</h1><p>{tab === 'invoices' ? 'Invoice your clients, record what they pay and send reminders.' : tab === 'projects' ? 'Keep all invoices and quotations of one event or job together.' : 'Send a price for new work, then turn it into an invoice when it is accepted.'}</p></div>
+      {tab === 'quotations' ? <button type="button" className="button primary" disabled={!data} onClick={() => open({ quote: 'new' })}><Plus size={17} />New quotation</button>
+        : tab === 'projects' ? <button type="button" className="button primary" disabled={!data} onClick={() => open({ project: 'new' })}><Plus size={17} />New project</button> : <div className="ci-actions"><button type="button" className="button secondary" disabled={!data} onClick={() => open({ monthly: true })}><CalendarPlus size={17} />Create monthly invoices</button>
         <button type="button" className="button primary" disabled={!data} onClick={() => open({ form: true })}><Plus size={17} />New invoice</button></div>}</div>
-    <div className="cp-filter" role="group" aria-label="Section">{[['invoices', 'Invoices', data?.invoices.length], ['quotations', 'Quotations', data?.quotations.length]].map(([value, label, number]) =>
+    <div className="cp-filter" role="group" aria-label="Section">{[['invoices', 'Invoices', data?.invoices.length], ['quotations', 'Quotations', data?.quotations.length], ['projects', 'Projects', data?.projects.length]].map(([value, label, number]) =>
       <button type="button" key={value} aria-pressed={tab === value} onClick={() => { setTab(value); setNotice('') }}>{label} <span>{number}</span></button>)}</div>
     {error && <div className="error" role="alert">{error} <button type="button" className="text-button" onClick={load}>Retry</button></div>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
-    {!data ? !error && <section className="panel"><div className="empty" role="status">Loading…</div></section> : tab === 'quotations' ? <QuotationList data={data} nameOf={nameOf} open={id => open({ quote: id })} /> : <>
+    {!data ? !error && <section className="panel"><div className="empty" role="status">Loading…</div></section> : tab === 'quotations' ? <QuotationList data={data} nameOf={nameOf} open={id => open({ quote: id })} />
+      : tab === 'projects' ? <ProjectList data={data} namesOf={namesOf} open={id => open({ project: id })} /> : <>
       <div className="ci-totals"><div><span>To receive</span><strong>{amount(total(list))}</strong></div><div className={overdue.length ? 'overdue' : ''}><span>Overdue</span><strong>{amount(total(overdue))}</strong></div></div>
       <section className="panel"><div className="toolbar"><select aria-label="Filter by client" value={client} onChange={event => setClient(event.target.value)}><option value="">All clients</option>{clients.map(value => <option key={value._id} value={value._id}>{value.title}</option>)}</select>
-        <select aria-label="Filter by status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['Unpaid', 'Partially paid', 'Overdue', 'Paid'].map(value => <option key={value}>{value}</option>)}</select></div>
+        <select aria-label="Filter by status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['Unpaid', 'Partially paid', 'Overdue', 'Paid'].map(value => <option key={value}>{value}</option>)}</select>
+        {data.projects.length > 0 && <select aria-label="Filter by project" value={project} onChange={event => setProject(event.target.value)}><option value="">All projects</option>{data.projects.map(value => <option key={value._id} value={value._id}>{value.title}</option>)}</select>}</div>
         {visible.length ? <ul className="cp-list">{visible.map(invoice => <li key={invoice._id}><button type="button" onClick={() => open({ id: invoice._id })}>
-          <span className="cp-main"><strong>{namesOf(invoice.client)}</strong><small>{invoice.number}{invoice.billTo?.name && ' · ' + invoice.billTo.name} · {formatDate(invoice.invoiceDate)}</small></span>
+          <span className="cp-main"><strong>{namesOf(invoice.client)}</strong><small>{invoice.number}{invoice.billTo?.name && ' · ' + invoice.billTo.name} · {formatDate(invoice.invoiceDate)}{invoice.project && ' · ' + (projectOf(invoice.project)?.title || '')}</small></span>
           <span className="cp-amount"><strong>{amount(billBalance(invoice) || invoice.amount)}</strong><small>{billBalance(invoice) > 0 ? 'Due ' + formatDate(invoice.date) : 'Paid in full'}</small></span><Badge status={billStatus(invoice, now)} /></button></li>)}</ul>
           : <Empty title={list.length ? 'No matching invoices' : 'No invoices yet'} text={list.length ? '' : 'Select New invoice, or import your existing invoices in Billing settings.'} />}</section></>}
-    {dialog?.form && (!dialog.id || selected) && <InvoiceForm invoice={selected} data={data} save={save} close={() => setDialog(dialog.id ? { id: dialog.id } : null)} />}
-    {selected && !dialog.form && <BillDetail key={selected._id} invoice={selected} names={namesOf(selected.client)} quotation={data.quotations.find(value => value.invoice === selected._id)} client={clients.find(value => value._id === selected.client)} admin={user.role === 'admin'} close={close} edit={() => setDialog({ id: selected._id, form: true })} call={call} />}
-    {dialog?.quote && <QuotationDialogs key={dialog.quote} id={dialog.quote} data={data} nameOf={nameOf} admin={user.role === 'admin'} reload={load} close={close} openInvoice={id => { setTab('invoices'); setDialog({ id }) }} notify={setNotice} />}
+    {dialog?.form && (!dialog.id || selected) && <InvoiceForm invoice={selected} project={projectOf(dialog.from)} data={data} save={save} close={back} />}
+    {selected && !dialog.form && <BillDetail key={selected._id} invoice={selected} names={namesOf(selected.client)} quotation={data.quotations.find(value => value.invoice === selected._id)} project={projectOf(selected.project)} client={clients.find(value => value._id === selected.client)} admin={user.role === 'admin'} close={dialog.from ? back : close} edit={() => setDialog({ id: selected._id, form: true })} call={call} />}
+    {dialog?.quote && <QuotationDialogs key={dialog.quote} id={dialog.quote} project={projectOf(dialog.from)} data={data} nameOf={nameOf} admin={user.role === 'admin'} reload={load} close={back} openInvoice={id => { setTab('invoices'); setDialog({ id }) }} notify={setNotice} />}
+    {dialog?.project && <ProjectDialogs key={dialog.project} id={dialog.project} data={data} namesOf={namesOf} reload={load} close={close} notify={setNotice} open={setDialog} />}
     {dialog?.monthly && <MonthlyDialog data={data} nameOf={nameOf} close={close} addDetails={() => { location.hash = 'billing-settings' }}
       save={async values => { const { numbers } = await api('/client-billing/monthly', 'POST', values); await finish(numbers.length === 1 ? numbers[0] + ' was created.' : numbers.length + ' invoices were created: ' + numbers[0] + ' to ' + numbers.at(-1) + '.') }} />}
   </>

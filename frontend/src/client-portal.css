@@ -95,6 +95,7 @@
 .ci-log li { display: flex; align-items: center; gap: 10px; padding: 9px 13px; font-size: .87rem; }
 .ci-log li + li { border-top: 1px solid #f0e8e3; }
 .ci-log span { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.ci-log .badge { flex: none; }
 .ci-log small { display: block; color: #706260; }
 .ci-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ci-warning { padding: 11px 13px; border-radius: 9px; background: #fff1e2; color: #6b3310; font-size: .87rem; }
@@ -169,3 +170,12 @@
 .ci-status { display: flex; align-items: center; gap: 12px; font-size: .88rem; font-weight: 660; }
 .ci-items fieldset { align-items: start; }
 .ci-items .icon-button { margin-top: 24px; }
+.ci-figures { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0; }
+.ci-figures dt { font-size: .8rem; color: #706260; }
+.ci-figures dd { margin: 2px 0 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ci-figures .due dd, .cp-amount small.ci-due { color: #a32a1c; }
+.cp-amount small.ci-due { font-weight: 650; }
+.ci-progress { width: 100%; height: 7px; }
+.ci-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.ci-open:hover > span:first-child { color: var(--color-brand-700); }
+@media (max-width: 600px) { .ci-open { flex-wrap: wrap; gap: 5px 12px; } .ci-open > span:first-child { flex-basis: 100%; } }
