@@ -3,6 +3,7 @@ import { AlertTriangle, CalendarClock, Film, Hand, ImageUp, Layers, Send, Trash2
 import { contentPlatforms, itemClients } from '../../shared/content-calendar.js'
 import { autoPlatforms, fitsPlatform, isVideo, postProblem, postTime, textLength, textLimits, titleLimit } from '../../shared/social.js'
 import { calendarPath } from './content-upload.js'
+import { PostPreview } from './PostPreview.jsx'
 import { MediaCollage, MediaThumb } from './ContentMedia.jsx'
 import { api, Dialog, today } from './ui.jsx'
 import './social.css'
@@ -83,6 +84,8 @@ export function PublishDialog({ item, date, connections = {}, clientName, canMan
   const several = files.length > 1
   const posts = separate ? apart : together
   const change = (order, values) => { setError(''); (separate ? setApart : setTogether)(current => current.map((post, position) => position === order ? { ...post, ...values } : post)) }
+  // Changing the order swaps the two times, so the posts keep the same time slots.
+  const swap = (first, second) => { setError(''); setApart(current => current.map((post, index) => index === first ? { ...post, time: current[second].time } : index === second ? { ...post, time: current[first].time } : post)) }
   const connected = platform => connections[platform]?.connected
   const auto = platforms.filter(platform => connected(platform) && !byHand.includes(platform) && !isPosted(platform))
   const manual = platforms.filter(platform => !auto.includes(platform) && !isPosted(platform))
@@ -109,8 +112,9 @@ export function PublishDialog({ item, date, connections = {}, clientName, canMan
     return <label key={platform} className={'sp-platform' + (platforms.includes(platform) ? ' chosen' : '')}><input type="checkbox" checked={platforms.includes(platform)} disabled={isPosted(platform)} onChange={() => toggle(platform)} />
       <span><strong>{platform}</strong><small>{isPosted(platform) ? 'Already posted' : connected(platform) ? (profile.handle ? '@' + profile.handle : profile.name) : profile?.problem ? 'Needs reconnecting' : known ? 'Not connected' : 'Post by hand'}</small></span></label>
   }
-  return <Dialog title={item.date ? 'Edit schedule' : 'Schedule content'} context={clientName} close={close} busy={Boolean(working)} className="cc-dialog sp-dialog">
-    <form className="form-grid" onSubmit={event => { event.preventDefault(); void submit(false) }}>
+  return <Dialog title={item.date ? 'Edit schedule' : 'Schedule content'} context={clientName} close={close} busy={Boolean(working)} className="cc-dialog sp-dialog sp-wide">
+    <form className="sp-form" onSubmit={event => { event.preventDefault(); void submit(false) }}>
+      <div className="form-grid">
       <div className="wide cc-schedule-head"><MediaCollage item={item} /><span><strong>{item.title}</strong>{item.isSet && <small><Layers size={14} aria-hidden="true" />Set of {files.length}</small>}</span></div>
       <fieldset className="wide sp-platforms"><legend>Where should this go?</legend><div>{[...new Set([...contentPlatforms, ...chosenBefore])].map(option)}</div>
         {!!manual.length && <p className="sp-note"><Hand size={15} aria-hidden="true" /><span>{manual.join(', ')}: {manual.length === 1 ? 'this' : 'these'} will be on the calendar as a reminder. Post by hand, then mark it as posted.{manual.some(platform => autoPlatforms.includes(platform) && !connected(platform)) && (canManage ? ' To post automatically, connect the account in Social accounts.' : ' A manager can connect the account to post automatically.')}</span></p>}
@@ -135,11 +139,15 @@ export function PublishDialog({ item, date, connections = {}, clientName, canMan
       {auto.includes('Instagram') && <label>Instagram<select value={story ? 'story' : 'post'} onChange={event => { setStory(event.target.value === 'story'); setError('') }}><option value="post">{hasVideo ? 'Post or reel' : 'Post'}</option><option value="story">Story, for 24 hours</option></select></label>}
       {auto.includes('YouTube') && <label>YouTube<select value={privacy} onChange={event => setPrivacy(event.target.value)}><option value="public">Public</option><option value="unlisted">Unlisted, only with the link</option><option value="private">Private</option></select></label>}
       {auto.includes('YouTube') && <label className="wide ci-check"><input type="checkbox" checked={kids} onChange={event => setKids(event.target.checked)} />This video is made for children</label>}
+      </div>
+      <PostPreview item={item} client={itemClients(item)[0]} clientName={clientName} connections={connections} platforms={platforms} posts={posts} day={day} story={story} privacy={privacy} swap={swap} />
+      <div className="sp-foot">
       {!!problems.length && <ul className="wide sp-problems">{problems.slice(0, 4).map(entry => <li key={entry.order + entry.platform}><AlertTriangle size={15} aria-hidden="true" /><span>{separate && 'Post ' + (entry.order + 1) + ': '}{entry.text}</span></li>)}</ul>}
       {error && <p className="error wide" role="alert">{error}</p>}
       <div className="dialog-actions wide"><button type="button" className="button secondary" disabled={Boolean(working)} onClick={close}>Cancel</button>
         {auto.length > 0 && !item.locked && <button type="button" className="button secondary" disabled={Boolean(working)} onClick={() => submit(true)}><Send size={15} />{working === 'now' ? 'Posting…' : 'Post now'}</button>}
         <button className="button primary" disabled={Boolean(working)}><CalendarClock size={16} />{working === 'later' ? 'Saving…' : auto.length ? 'Schedule' : 'Add to calendar'}</button></div>
+      </div>
     </form>
   </Dialog>
 }

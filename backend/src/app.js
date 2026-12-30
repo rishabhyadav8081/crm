@@ -9,6 +9,7 @@ import { mountClientBilling } from './client-billing.js'
 import { mountPolicies } from './policies.js'
 import { mountSocial } from './social.js'
 import { mountInvites } from './social-invites.js'
+import { mountSocialLook } from './social-look.js'
 import { mountSocialFiles } from './social-files.js'
 import { mountClientPortal } from './client-portal.js'
 import { mountPeople } from './people.js'
@@ -70,6 +71,7 @@ mountCampaigns(app)
 mountContentCalendar(app)
 mountClientPortal(app)
 mountClientBilling(app)
+mountSocialLook(app)
 mountSocial(app)
 mountSocialFiles(app)
 mountPolicies(app)
