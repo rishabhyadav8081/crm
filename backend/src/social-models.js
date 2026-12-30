@@ -1,0 +1,32 @@
+import mongoose from 'mongoose'
+import { autoPlatforms } from '../../shared/social.js'
+
+const { Schema } = mongoose
+const timestamps = { timestamps: true }
+// The app each platform gives us. `secret` is encrypted.
+export const SocialApp = mongoose.model('SocialApp', new Schema({ provider: { type: String, unique: true }, clientId: String, secret: String, configId: String }, timestamps))
+// Every Page, channel or profile that was connected. Clients choose theirs from this list.
+const account = new Schema({
+  platform: { type: String, enum: autoPlatforms }, externalId: String, name: String, handle: String, picture: String, url: String,
+  secret: String, expiresAt: Date, problem: String, connectedBy: String
+}, timestamps)
+account.index({ platform: 1, externalId: 1 }, { unique: true })
+export const SocialAccount = mongoose.model('SocialAccount', account)
+const profile = { _id: false, link: String, account: String }
+export const ClientSocial = mongoose.model('ClientSocial', new Schema({ client: { type: String, unique: true },
+  profiles: Object.fromEntries(autoPlatforms.map(platform => [platform, { type: new Schema(profile, { _id: false }), default: undefined }])) }, timestamps))
+// Remembers who started a sign-in, so its answer cannot be used by someone else.
+export const SocialSignIn = mongoose.model('SocialSignIn', new Schema({ state: { type: String, unique: true }, user: String, provider: String, client: String, verifier: String,
+  expires: { type: Date, expires: 0 } }))
+export const SocialImage = mongoose.model('SocialImage', new Schema({ owner: String, bytes: Buffer }, timestamps))
+// One post on one platform. The account is looked up when posting, so a change in the client's profiles is always followed.
+const post = new Schema({
+  item: String, client: String, platform: { type: String, enum: autoPlatforms }, files: [Number], order: Number, title: String, text: String, ownText: Boolean,
+  type: String, privacy: String, madeForKids: Boolean, thumbnail: String, date: String, time: String, at: Date, createdBy: String,
+  state: { type: String, enum: ['scheduled', 'working', 'published', 'failed', 'check'], default: 'scheduled' }, runAt: Date, lease: Date, attempts: { type: Number, default: 0 },
+  sending: Boolean, started: Date, progress: { type: Schema.Types.Mixed, default: {} }, error: String, note: String, url: String, externalId: String, publishedAt: Date
+}, { ...timestamps, minimize: false })
+post.index({ item: 1 })
+post.index({ state: 1, runAt: 1 })
+export const SocialPost = mongoose.model('SocialPost', post)
+export const socialModels = [SocialApp, SocialAccount, ClientSocial, SocialSignIn, SocialImage, SocialPost]

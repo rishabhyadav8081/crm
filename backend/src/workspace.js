@@ -6,6 +6,7 @@ import { assignments, billBalance, billPaid, contributorSubmitted, currentHandof
 import { BillingProfile, BillingProject, Budget, CampaignPlan, ClientInvoice, ClientRequest, User, WorkflowTemplate, records } from './db.js'
 import { accountsAccess, addsExpenses, administrator, management, must } from './access.js'
 import { readSettings } from './billing-settings.js'
+import { ClientSocial } from './social-models.js'
 import { streamInvoice } from './invoice.js'
 import { handoffContent, releasesContent, saveWithContent } from './content-handoff.js'
 
@@ -296,6 +297,8 @@ export function mountWorkspace(app) {
     }
     const result = await records[section].deleteOne({ _id: recordId, updatedAt: version })
     must(result.deletedCount, 409, 'This record changed or was already deleted. Refresh and try again.')
+    // Frees the client's connected accounts for another client.
+    if (section === 'clients') await ClientSocial.deleteOne({ client: recordId })
     res.json({ deleted: true })
   })
   app.patch('/api/records/:section/:id', async (req, res) => {

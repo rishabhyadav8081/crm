@@ -5,6 +5,8 @@ import { isDriveLink } from '../../shared/drive-links.js'
 import { management } from '../../shared/workspace.js'
 import { ContentCalendarGrid, contentState } from './ContentCalendarGrid.jsx'
 import { BoxEditDialog, ContentBox, DropBox, DropDialog, kindLabels, ScheduleDialog } from './ContentBox.jsx'
+import { PostStatus } from './PostStatus.jsx'
+import { PublishDialog } from './PublishDialog.jsx'
 import { LocalMedia, MediaGallery } from './ContentMedia.jsx'
 import { calendarPath as base, fileProblem, uploadContentFile } from './content-upload.js'
 import { api, Badge, Dialog, Empty, formatDate, formatMonth, MonthPicker, Person, today } from './ui.jsx'
@@ -208,7 +210,7 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
     <div className="detail-body cc-detail">
       <p>{kindLabels[item.kind]} · {item.date ? formatDate(item.date) : 'In the content box'} · {itemClients(item).map(id => names[id] || 'Unknown client').join(', ')} · Added by {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}{item.source && ' · From ' + item.source.type + ' “' + item.source.title + '”'}</p>
 
-      <section><h3>{item.isSet ? 'Set of ' + item.attachments.length + ' posts' : 'Files'}{item.isSet && <span>Post these together</span>}</h3>
+      <section><h3>{item.isSet ? 'Set of ' + item.attachments.length + ' posts' : 'Files'}{item.isSet && <span>{item.posts?.some(post => post.files.length < item.attachments.length) ? 'Posted one by one' : 'Post these together'}</span>}</h3>
         {item.attachments.length ? <MediaGallery item={item} canRemove={canChangeFiles} busy={busy}
           remove={file => run(() => api(path + '/files/' + file.index, 'DELETE', { version: item.version }))} />
           : <p>No files yet. Add the finished file, then mark this content ready.</p>}
@@ -225,9 +227,11 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
       </div>}
 
       {item.canSchedule && (item.ready || manage) && <div className="cc-ready-action">
-        <button type="button" className={'button ' + (item.date ? 'secondary' : 'primary')} disabled={busy} onClick={schedule}><CalendarClock size={16} />{item.date ? 'Change date or description' : 'Schedule on a date'}</button>
+        <button type="button" className={'button ' + (item.date ? 'secondary' : 'primary')} disabled={busy} onClick={schedule}><CalendarClock size={16} />{item.date ? 'Change schedule' : 'Schedule on a date'}</button>
         {item.date && !item.locked && <button type="button" className="text-button" disabled={busy} onClick={() => run(() => api(path + '/schedule', 'PUT', { version: item.version, data: { date: null } }))}><Undo2 size={15} />Move back to the box</button>}
       </div>}
+
+      <PostStatus posts={item.posts} canAct={item.canMark} busy={busy} act={(id, action) => run(() => api(path + '/posts/' + id + '/' + action, 'POST'))} />
 
       {!!item.date && <section><h3>Posting <span>{posted} of {total} posted</span></h3>
         <ul className="cc-posting">{item.destinations.map(value => <li key={value.clientId + value.platform}>
@@ -235,6 +239,7 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
             {value.postedAt && ' · ' + (team.find(person => person._id === value.postedBy)?.name || 'Former team member') + ', ' + formatDate(value.postedAt)}</small></span>
           {item.canMark ? value.status === 'posted'
             ? <button type="button" className="text-button" disabled={busy} aria-label={'Undo posted on ' + value.platform + ' for ' + names[value.clientId]} onClick={() => mark(value, 'pending')}><Check size={15} />Posted · Undo</button>
+            : item.posts?.some(post => post.platform === value.platform && ['scheduled', 'working'].includes(post.state)) ? <Badge status="Posts automatically" />
             : <button type="button" className="button secondary" disabled={busy} aria-label={'Mark posted on ' + value.platform + ' for ' + names[value.clientId]} onClick={() => mark(value, 'posted')}>Mark posted</button>
             : <Badge status={value.status === 'posted' ? 'Posted' : 'Not posted'} />}
         </li>)}</ul>
@@ -334,11 +339,12 @@ export function ContentCalendar({ user, team, data: workspace }) {
 
   // New files from projects and tasks appear on their own. Wait while someone is using the box, so cards do not move under the pointer.
   const [inBox, setInBox] = useState(false)
+  const posting = (data?.items || []).some(item => item.posts?.some(post => post.state === 'working'))
   useEffect(() => {
     if (dragging || inBox) return
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 30_000)
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, posting ? 8000 : 30_000)
     return () => clearInterval(timer)
-  }, [refresh, dragging, inBox])
+  }, [refresh, dragging, inBox, posting])
 
   const shown = data?.month === month ? data : null
   const projects = useMemo(() => workspace.projects.filter(project => project.status !== 'Complete' &&
@@ -351,6 +357,7 @@ export function ContentCalendar({ user, team, data: workspace }) {
   const canArrange = manage || (user.role === 'staff' && isSocialManager(user))
   const countFor = id => (shown?.items || []).filter(item => item.destinations.some(value => value.clientId === id)).length
   const items = (shown?.items || []).filter(item => !client || item.destinations.some(value => value.clientId === client))
+  const stuck = items.filter(item => item.posts?.some(post => ['failed', 'check'].includes(post.state)))
   const visible = items.filter(item => !state || contentState(item).key === state)
   const filterClients = [...new Set([...clients.map(entry => entry._id), ...(shown?.items || []).flatMap(item => item.destinations.map(value => value.clientId))])]
     .sort((a, b) => (names[a] || '').localeCompare(names[b] || ''))
@@ -397,6 +404,15 @@ export function ContentCalendar({ user, team, data: workspace }) {
     if (item.date) void place(item, { date })
     else setDialog({ id: item.id, mode: 'schedule', date })
   }
+  // Automatic posting needs finished files, one client and someone who may post. Other content only gets a date.
+  const publishable = selected?.ready && selected.canMark && itemClients(selected).length === 1 && selected.attachments.length > 0
+  async function savePosts(details) {
+    const result = await api(base + '/' + selected.id + '/publish', 'PUT', { version: selected.version, ...details })
+    setDialog(details.now ? { id: selected.id } : null)
+    setNotice(details.now ? 'Posting started. Videos can take a few minutes.' : result.scheduled ? 'Scheduled. The CRM posts it at the time you chose.' : 'Added to the calendar.')
+    if (details.date.slice(0, 7) !== month) setMonth(details.date.slice(0, 7))
+    else await load()
+  }
   async function saveSchedule(details) {
     await api(base + '/' + selected.id + '/schedule', 'PUT', { version: selected.version, data: details })
     setDialog(null)
@@ -409,6 +425,7 @@ export function ContentCalendar({ user, team, data: workspace }) {
       {canPlan && <button className="button secondary" onClick={() => setDialog({ mode: 'form', date: today().startsWith(month) ? today() : month + '-01' })}><Plus size={17} />Plan by date</button>}</div>
     {error && <div className="error" role="alert">{error} <button className="text-button" onClick={refresh}>Refresh</button></div>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
+    {!!stuck.length && <div className="sp-problems cc-stuck" role="alert"><strong>{stuck.length === 1 ? '1 item was not posted' : stuck.length + ' items were not posted'}</strong>{stuck.slice(0, 5).map(item => <button type="button" className="text-button" key={item.id} onClick={() => setDialog({ id: item.id })}>{item.title}, {formatDate(item.date)}</button>)}</div>}
     {manage && client && <Targets key={client + month} clientId={client} name={names[client]} month={month} items={shown?.items} />}
     <div className="cc-layout"><section className="panel cc-panel">
       <div className="toolbar cc-toolbar">
@@ -434,7 +451,8 @@ export function ContentCalendar({ user, team, data: workspace }) {
     </div>
     {dialog?.mode === 'drop' && <DropDialog initialFiles={dialog.files} client={boxClient} clients={clients} settings={settings} close={() => setDialog(null)}
       saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Added to the content box.' : count + ' posts added to the content box.'); await refresh() }} />}
-    {dialog?.mode === 'schedule' && selected && <ScheduleDialog item={selected} date={dialog.date} names={names} save={saveSchedule} close={() => setDialog(null)} />}
+    {dialog?.mode === 'schedule' && selected && publishable && <PublishDialog key={selected.id} item={selected} date={dialog.date} connections={data?.connections?.[itemClients(selected)[0]]} clientName={names[itemClients(selected)[0]]} canManage={manage} save={savePosts} close={() => setDialog(null)} />}
+    {dialog?.mode === 'schedule' && selected && !publishable && <ScheduleDialog item={selected} date={dialog.date} names={names} save={saveSchedule} close={() => setDialog(null)} />}
     {dialog?.mode === 'form' && selected && !selected.date && <BoxEditDialog item={selected} clients={clients} close={() => setDialog({ id: selected.id })}
       save={async details => { await api(base + '/' + selected.id, 'PATCH', { version: selected.version, data: details }); await load(); setDialog({ id: selected.id }) }} />}
     {dialog?.mode === 'form' && (!dialog.id || selected?.date) && <ContentForm item={selected} date={dialog.date} client={client} settings={settings} projects={projects} clients={clients} names={names}

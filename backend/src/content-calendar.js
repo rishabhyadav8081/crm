@@ -8,6 +8,7 @@ import { createCalendarDatabase } from './content-calendar-database.js'
 import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 import { mountContentCalendarRoutes } from './content-calendar-routes.js'
 import { Task, User, records } from './db.js'
+import { changePost, connectionsFor, followCalendar, postsFor, schedulePosts } from './social-posts.js'
 import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUploadName, openDriveFile, openDriveThumbnail } from './drive-uploads.js'
 
 const version = z.number().int().nonnegative()
@@ -25,9 +26,12 @@ const forClient = ({ id, title, date, kind, ready, isSet, description, attachmen
   destinations: destinations.map(({ clientId, platform, status, postedAt }) => ({ clientId, platform, status, postedAt })) })
 
 export function mountContentCalendar(app) {
-  const { store, targets, readMonth, readBox, readSource, readGallery } = createCalendarDatabase({
+  const { store: calendar, targets, readMonth, readBox, readSource, readGallery } = createCalendarDatabase({
     Item: CalendarItem, Task, Target: MonthlyTarget, User, Project: records.projects, Client: records.clients
   })
+  // Scheduled posts follow every change that is made in the calendar.
+  const following = name => async (user, itemId, ...rest) => { const result = await calendar[name](user, itemId, ...rest); await followCalendar(itemId); return result }
+  const store = { ...calendar, ...Object.fromEntries(['schedule', 'edit', 'ready', 'post', 'remove', 'detach'].map(name => [name, following(name)])) }
   // Names are included because an assigned social manager may not have the project in their workspace.
   async function monthWithNames(user, month) {
     const [items, box] = await Promise.all([readMonth(user, month), readBox(user)])
@@ -42,7 +46,8 @@ export function mountContentCalendar(app) {
     if (user.role === 'client') {
       return { items: items.map(forClient), clients }
     }
-    return { items, box, clients, projects, clientOptions }
+    const [posts, connections] = await Promise.all([postsFor(items.map(item => item.id)), connectionsFor([...new Set(all.flatMap(itemClients))])])
+    return { items: items.map(item => ({ ...item, posts: posts[item.id] || [] })), box, clients, projects, clientOptions, connections }
   }
   mountContentCalendarRoutes(app, { store, targets, readMonth: monthWithNames })
 
@@ -68,6 +73,11 @@ export function mountContentCalendar(app) {
   app.put(path + '/schedule', async (req, res) => {
     const { version, data } = scheduleInput.parse(req.body)
     res.json(await store.schedule(req.user, req.params.id, version, data))
+  })
+  app.put(path + '/publish', async (req, res) => { res.json(await schedulePosts(req.user, req.params.id, req.body, calendar)) })
+  app.post(path + '/posts/:post/:action', async (req, res) => {
+    const action = z.enum(['retry', 'posted']).parse(req.params.action)
+    res.json(await changePost(req.user, req.params.id, req.params.post, action))
   })
   const attach = (req, saved) => store.attach(req.user, req.params.id,
     { ...saved, uploadedBy: req.user.id, uploadedAt: new Date() })

@@ -10,6 +10,7 @@ import { closeAlertStreams } from './alerts.js'
 import { atlasUri } from './atlas.js'
 import { connect } from './db.js'
 import { ensureAdmin } from './admin.js'
+import { startPosting, stopPosting } from './social-posts.js'
 import { ensureJobRoles } from './people.js'
 
 app.locals.databaseMode = 'atlas'
@@ -63,6 +64,7 @@ try {
   }
   server = app.listen(port, host)
   await once(server, 'listening')
+  startPosting()
   printUrls()
   console.log('[MongoDB]  %s (Atlas)', database)
   console.log('CRM is running. Keep this terminal open. Ctrl+C stops the server.')
@@ -77,6 +79,7 @@ try {
 if (server?.listening) {
   const stop = () => {
     closeAlertStreams()
+    stopPosting()
     server.close(() => { void mongoose.disconnect() })
   }
   process.once('SIGINT', stop)
