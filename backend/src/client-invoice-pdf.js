@@ -40,7 +40,7 @@ export function streamClientInvoice(response, invoice, client, defaults) {
 
   stroke(left, y, right, y)
   const days = daysBetween(invoice.invoiceDate, invoice.date)
-  const facts = [['#', invoice.number], ['Invoice Date', date(invoice.invoiceDate)], ['Terms', termsLabel(days)], ['Due Date', date(invoice.date)],
+  const facts = [['Invoice No.', invoice.number], ['Invoice Date', date(invoice.invoiceDate)], ['Terms', termsLabel(days)], ['Due Date', date(invoice.date)],
     ...(invoice.poNumber ? [['P.O.#', invoice.poNumber]] : [])]
   facts.forEach(([label, value], index) => {
     text(label, left + 4, y + 2.5 + index * 11, 120, { color: soft })
