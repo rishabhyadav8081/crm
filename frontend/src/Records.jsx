@@ -396,7 +396,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
         <DriveFiles files={assignment.attachments} />
       </div>}
     </section>}
-    {actions.length > 0 && <HandoffForm contributor={Boolean(myContribution)} project={record} key={record.step + ':' + record.status + ':' + (myContribution ? substageKey(myContribution) : 'handoff')} label={myContribution?.title || record.status} actions={actions} onSubmit={advance} busy={working} />}
+    {actions.length > 0 && <HandoffForm user={user} contributor={Boolean(myContribution)} project={record} key={record.step + ':' + record.status + ':' + (myContribution ? substageKey(myContribution) : 'handoff')} label={myContribution?.title || record.status} actions={actions} onSubmit={advance} busy={working} />}
     {error && <p className="error" role="alert">{error}</p>}
     {workflow && <section className="panel project-workflow">
       <h2>Working pipeline</h2><WorkflowPath record={workflow} team={team} />

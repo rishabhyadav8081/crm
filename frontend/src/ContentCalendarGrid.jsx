@@ -25,24 +25,25 @@ export function contentState(item) {
   const { posted, total, status } = postingSummary(item.destinations)
   if (status === 'posted') return { key: 'posted', label: 'All posted' }
   if (status === 'partial') return { key: 'partial', label: posted + ' of ' + total + ' posted' }
+  if (item.awaitingApproval) return { key: 'planned', label: 'Waiting for approval' }
   return item.ready ? { key: 'ready', label: 'Ready to post' } : { key: 'planned', label: 'Preparing' }
 }
 
-function Card({ item, clientNames, onSelect, startDrag, endDrag }) {
+function Card({ item, readyLabel, clientNames, onSelect, startDrag, endDrag }) {
   const state = contentState(item)
   const Icon = kindIcons[item.kind] || FileText
   const names = [...new Set(item.destinations.map(value => clientNames[value.clientId] || 'Unknown client'))]
   return <button type="button" className={'cc-item cc-' + state.key} onClick={() => onSelect(item)}
     draggable={Boolean(startDrag && item.canSchedule && !item.locked)} onDragStart={event => startDrag(event, item)} onDragEnd={endDrag}>
     <MediaCollage item={item} compact />
-    <span className="cc-title"><Icon size={14} aria-hidden="true" />{item.title}</span>
+    <span className="cc-title">{!item.attachments.length && <Icon size={14} aria-hidden="true" />}{item.title}</span>
     {item.isSet && <span className="cc-set"><Layers size={12} aria-hidden="true" />Set of {item.attachments.length}</span>}
     <span className="cc-clients">{names.join(', ')}</span>
-    <span className="cc-state">{state.label}</span>
+    <span className="cc-state">{state.key === 'ready' && readyLabel || state.label}</span>
   </button>
 }
 
-export function ContentCalendarGrid({ month, items = [], clientNames = {}, today, onSelect, onAdd, dragging, startDrag, endDrag, onDropDate }) {
+export function ContentCalendarGrid({ month, items = [], clientNames = {}, today, readyLabel, onSelect, onAdd, dragging, startDrag, endDrag, onDropDate }) {
   const [over, setOver] = useState('')
   const grouped = Map.groupBy ? Map.groupBy(items, item => item.date)
     : items.reduce((map, item) => map.set(item.date, [...(map.get(item.date) || []), item]), new Map())
@@ -60,7 +61,7 @@ export function ContentCalendarGrid({ month, items = [], clientNames = {}, today
           <span className="cc-day-name">{label}{date === today && ' (today)'}</span>
           {onAdd && <button type="button" className="cc-add" aria-label={'Add content for ' + label} onClick={() => onAdd(date)}><Plus size={15} /></button>}
         </div>
-        <div className="cc-items">{list.map(item => <Card key={item.id} item={item} clientNames={clientNames} onSelect={onSelect} startDrag={startDrag} endDrag={endDrag} />)}</div>
+        <div className="cc-items">{list.map(item => <Card key={item.id} readyLabel={readyLabel} item={item} clientNames={clientNames} onSelect={onSelect} startDrag={startDrag} endDrag={endDrag} />)}</div>
       </td>
     })}</tr>)}</tbody>
   </table>

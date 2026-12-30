@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { ChevronRight, Eye, EyeOff, ImagePlus, LockKeyhole, LogOut } from 'lucide-react'
-import { roleLabel, specialtyLabel } from '../../shared/workspace.js'
+import { accessLabel, specialtyLabel } from '../../shared/workspace.js'
 import { api, Avatar, Dialog } from './ui.jsx'
 
 async function preparePhoto(file) {
@@ -128,7 +128,7 @@ export function Profile({ user, close, saved, onLogout }) {
           <Avatar person={user} source={photo} />
           <div className="profile-photo-details">
             <h3 id="profile-photo-title">{user.name}</h3>
-            <p>{roleLabel(user.role)} · {user.email}</p>
+            <p>{accessLabel(user)} · {user.email}</p>
             <p>JPG, PNG or WebP, up to 10 MB.</p>
             <input hidden ref={fileInput} type="file" aria-label="Profile photo" accept="image/jpeg,image/png,image/webp"
               disabled={busy} onChange={choose} />

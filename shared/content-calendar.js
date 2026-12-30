@@ -1,7 +1,34 @@
+import { stages } from './workspace.js'
+
 // Job titles are set by an administrator and can be free text, such as "Social Media Lead".
-export const isSocialManager = specialty => /\bsocial\s*media\b|\bsmm\b/i.test(specialty || '')
-// Script writers hand over scripts through projects, so they have no part in the content calendar.
-export const isScriptWriter = specialty => /\bscript/i.test(specialty || '')
+// Roles from Users & roles state each kind of work. Older accounts only have a job title, so read it from there.
+function dutiesOf(person) {
+  if (person?.duties?.length) return person.duties
+  const title = (typeof person === 'string' ? person : person?.specialty) || ''
+  if (/\bsocial\s*media\b|\bsmm\b/i.test(title)) return ['social']
+  if (/\bscript/i.test(title)) return ['script']
+  return [/edit|design|graphic|creative|motion|animat/i.test(title) ? 'content' : 'general']
+}
+export const isSocialManager = person => dutiesOf(person).includes('social')
+// Script writers hand over scripts through projects. Someone who also does other work still needs the calendar.
+export const isScriptWriter = person => dutiesOf(person).every(duty => duty === 'script')
+// Only editors and designers produce content that is ready for social media.
+export const isContentMaker = person => dutiesOf(person).includes('content')
+// Files from these stages are source material, not finished posts.
+export const isShootStage = label => /\b(shoot|shooting|raw|script|description|brief)\b|^production$/i.test(label || '')
+export const isReviewStage = label => /\breview|\bapprov/i.test(label || '')
+export function stagePlan(project) {
+  if (project.workflow?.length) return { labels: project.workflow.map(stage => stage.label), step: project.step }
+  return { labels: stages.slice(0, -1), step: stages.indexOf(project.status) }
+}
+// Finished files wait in the box while a review stage is still to come.
+export const awaitsApproval = project => {
+  const { labels, step } = stagePlan(project)
+  return labels.slice(step + 1).some(isReviewStage)
+}
+// Drive names include the title and an upload code. People recognise the original filename.
+export const displayFileName = name => name.match(/ - [\da-f]{8} - (.+)$/)?.[1] || name
+export const cleanFileName = name => displayFileName(name).replace(/\.[a-z\d]{1,12}$/i, '').replace(/[_-]+/g, ' ').trim() || 'Untitled'
 // Content waiting in the box has a client but no platforms yet.
 export const itemClients = item => item.destinations?.length
   ? [...new Set(item.destinations.map(value => String(value.clientId)))] : item.clientId ? [String(item.clientId)] : []

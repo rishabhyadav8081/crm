@@ -187,7 +187,7 @@ export function AccountsAnalytics({ data, routeMonth, go, open, refreshKey }) {
         <select aria-label="Filter monthly activity" value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="">All activity</option>
           <option value="expenses">Direct expenses</option><option value="payments">Vendor payments</option>
-          <option value="bills">Client bills</option><option value="campaigns">Campaign plans</option><option value="vendors">New vendors</option>
+          <option value="bills">Vendor bills</option><option value="campaigns">Campaign plans</option><option value="vendors">New vendors</option>
         </select>
       </div>
       {rows.length ? <div className="table-scroll mobile-records"><table role="table">

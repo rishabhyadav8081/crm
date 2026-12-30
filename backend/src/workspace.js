@@ -3,9 +3,10 @@ import { isDriveLink } from '../../shared/drive-links.js'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { assignments, billBalance, billPaid, contributorSubmitted, currentHandoff, hasActiveProjectWork, initialStatus, paymentMethods, projectOwner, sections, stages, substageKey } from '../../shared/workspace.js'
-import { Budget, CampaignPlan, User, WorkflowTemplate, records } from './db.js'
-import { accountsAccess, administrator, management, must } from './access.js'
+import { Budget, CampaignPlan, ClientInvoice, ClientRequest, User, WorkflowTemplate, records } from './db.js'
+import { accountsAccess, addsExpenses, administrator, management, must } from './access.js'
 import { streamInvoice } from './invoice.js'
+import { handoffContent, releasesContent, saveWithContent } from './content-handoff.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const date = z.iso.date()
@@ -84,7 +85,7 @@ const recentProjects = () => records.projects.find().sort({ createdAt: -1, _id: 
 async function validateWorkflow(steps) {
   if (!steps.length) return
   const ids = [...new Set(steps.flatMap(step => [step.assignee, ...(step.contributors || []).map(person => person.assignee)]))]
-  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null }) === ids.length,
+  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null, role: { $ne: 'client' } }) === ids.length,
     422, 'Select an active employee for each step.')
 }
 
@@ -138,8 +139,8 @@ async function validateReferences(section, data) {
   if (section === 'projects') {
     const [client, producer, editor, reviewer] = await Promise.all([
       records.clients.exists({ _id: data.client }),
-      User.exists({ _id: data.producer, active: true }),
-      data.editor ? User.exists({ _id: data.editor, active: true }) : true,
+      User.exists({ _id: data.producer, active: true, role: { $ne: 'client' } }),
+      data.editor ? User.exists({ _id: data.editor, active: true, role: { $ne: 'client' } }) : true,
       User.exists({ _id: data.reviewer, active: true, role: { $in: ['admin', 'manager'] } })
     ])
     must(client && producer && editor && reviewer, 422, 'Select a valid client and active team members for each stage.')
@@ -167,6 +168,10 @@ export function mountWorkspace(app) {
       section, await records[section].find(scope(section, req.user)).sort({ createdAt: -1, _id: -1 }).lean()
     ]))
     const data = Object.fromEntries(entries)
+    // Only what this manager entered, and never a total.
+    if (addsExpenses(req.user)) {
+      data.myExpenses = await records.expenses.find({ owner: req.user.id }).select('title amount date category reference notes createdAt').sort({ date: -1, _id: -1 }).lean()
+    }
     data.recentProjectIds = recent.map(project => project._id)
     if (!management(req.user)) {
       const assigned = data.projects
@@ -262,7 +267,9 @@ export function mountWorkspace(app) {
   app.post('/api/records/:section', async (req, res) => {
     const section = z.enum(Object.keys(sections)).parse(req.params.section)
     if (section === 'purchases') must(!management(req.user), 403, 'Only staff can submit purchase requests.')
-    else must(canManage(section, req.user), 403, 'Access denied.')
+    else must(canManage(section, req.user) || (section === 'expenses' && addsExpenses(req.user)), 403, 'Access denied.')
+    // Campaign budgets belong to Accounts, so an expense from a manager cannot be linked to one.
+    must(section !== 'expenses' || accountsAccess(req.user) || !req.body?.campaignId, 403, 'Accounts access is required to link a campaign.')
     const data = await recordDetails(section, req.body)
     if (data.workflow) await validateWorkflow(data.workflow)
     const status = data.workflow?.[0].label || initialStatus[section]
@@ -276,6 +283,9 @@ export function mountWorkspace(app) {
     const { version } = z.object({ version: z.iso.datetime() }).parse(req.body)
     if (section === 'clients') {
       must(!await records.projects.exists({ client: recordId }), 409, 'Delete or reassign the projects linked to this client first.')
+      must(!await ClientInvoice.exists({ client: recordId }), 409, 'This client has bills. Delete those first if they are not needed.')
+      must(!await ClientRequest.exists({ client: recordId, status: 'Pending' }), 409, 'Approve or decline this client’s task requests first.')
+      must(!await User.exists({ client: recordId, role: 'client', deletedAt: null }), 409, 'Delete this client’s login in Users & roles first.')
     }
     if (section === 'vendors') {
       must(!await records.bills.exists({ vendor: recordId }), 409, 'Delete or reassign the bills linked to this vendor first.')
@@ -292,6 +302,8 @@ export function mountWorkspace(app) {
     const current = await model.findOne(filter)
     must(current, 404, 'Record not found.')
     let update
+    let content = []
+    let release = false
     if (section === 'bills' && Object.hasOwn(req.body || {}, 'payment')) {
       const { payment, version } = z.object({ payment: paymentDetails, version: z.iso.datetime() }).parse(req.body)
       const balance = billBalance(current)
@@ -337,6 +349,7 @@ export function mountWorkspace(app) {
       const submission = handoffHistory(req, filter, current.status)
       Object.assign(submission.history, { contributionStep: step, contributionId: substageId, action: contribution.title ? 'Submitted ' + contribution.title : 'Submitted assigned work' })
       update = { $set: { stepStartedAt: current.stepStartedAt || new Date() }, $push: submission }
+      content = handoffContent({ project: current.toObject(), user: req.user, body: req.body, attachments: submission.history.attachments, part: contribution.title })
     } else if (section === 'projects' && current.workflow?.length && req.body?.handoff === true) {
       const { step, version } = z.object({ step: z.number().int().nonnegative(), version: z.iso.datetime() }).parse(req.body)
       const active = current.workflow[current.step]
@@ -354,6 +367,8 @@ export function mountWorkspace(app) {
         $set: { step: next, status, stepStartedAt: null },
         $push: handoffHistory(req, filter, status, active.label, current.workflow[next]?.assignee)
       }
+      content = handoffContent({ project: current.toObject(), user: req.user, body: req.body, attachments: update.$push.history.attachments })
+      release = releasesContent(current.toObject())
     } else if (Object.hasOwn(req.body || {}, 'status')) {
       const { status } = z.object({ status: z.string() }).parse(req.body)
       let decisionFields = {}
@@ -374,6 +389,10 @@ export function mountWorkspace(app) {
         if (recipient) await validateWorkflow([{ assignee: recipient }])
         projectHistory = handoffHistory(req, filter, status, current.status, recipient)
         decisionFields.stepStartedAt = null
+        if (forward) {
+          content = handoffContent({ project: current.toObject(), user: req.user, body: req.body, attachments: projectHistory.history.attachments })
+          release = releasesContent(current.toObject())
+        }
       } else if (section === 'purchases') {
         must(administrator(req.user), 403, 'Only an administrator can decide purchase requests.')
         const decision = purchaseDecision.parse(req.body)
@@ -456,7 +475,9 @@ export function mountWorkspace(app) {
       filter.updatedAt ??= current.updatedAt
       update = { $set: data }
     }
-    const saved = await model.findOneAndUpdate(filter, update, { new: true, runValidators: true })
+    const saved = section === 'projects'
+      ? await saveWithContent({ model, filter, update, project: current.toObject(), items: content, release })
+      : await model.findOneAndUpdate(filter, update, { new: true, runValidators: true })
     must(saved, 409, filter['voiceMessages.19']
       ? 'The project changed or reached its voice message limit. Refresh and try again, or send the written update alone.'
       : 'This record changed. Reload and try again.')

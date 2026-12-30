@@ -1,7 +1,34 @@
-export const roles = ['admin', 'manager', 'staff', 'account_manager']
-export const roleLabel = role => ({ admin: 'Admin', manager: 'Manager', staff: 'Staff', account_manager: 'Account Manager' })[role]
+// Access levels decide what someone can open. Job roles, such as Video Editor, are created in Users & roles and use one of these.
+export const roles = ['admin', 'manager', 'staff', 'account_manager', 'hr', 'client']
+export const roleLabel = role => ({ admin: 'Admin', manager: 'Manager', staff: 'Staff', account_manager: 'Accounts', hr: 'HR', client: 'Client' })[role]
+export const accessDetails = {
+  staff: 'Works on assigned projects and tasks.',
+  manager: 'Manages all projects, tasks, clients and content. Can add expenses, but cannot see totals or the Accounts section.',
+  hr: 'Adds users and roles. Has no access to accounts or client content.',
+  account_manager: 'Opens the whole Accounts section, including totals, budgets, bills and vendors.',
+  client: 'Sees only their own content, bills and task requests. Cannot open anything else.'
+}
+export const duties = {
+  content: ['Editing or design', 'Finished files go to the content box.'],
+  social: ['Social media', 'Schedules content and marks it as posted.'],
+  shoot: ['Shoot', 'Camera, direction and production work.'],
+  script: ['Script writing', 'Does not use the content calendar.'],
+  general: ['Other team work', 'Marketing, development and everything else.']
+}
+// Someone can have several roles, such as Manager and Accounts. `access` lists all of them.
+// `role` is the first match in this order, so checks for managers and staff keep working.
+const accessOrder = ['admin', 'manager', 'staff', 'hr', 'account_manager', 'client']
+export const sortAccess = list => accessOrder.filter(access => list.includes(access))
+export const accessOf = user => user.access?.length ? user.access : [user.role]
+export const accessLabel = user => accessOf(user).map(roleLabel).filter(Boolean).join(' + ')
+export const managesPeople = user => user.role === 'admin' || accessOf(user).includes('hr')
+// HR cannot hand out access that is equal to or beyond its own responsibility.
+export const grantableAccess = user => user.role === 'admin' ? ['staff', 'manager', 'hr', 'account_manager', 'client']
+  : accessOf(user).includes('hr') ? ['staff', 'manager', 'client'] : []
 export const management = user => user.role === 'admin' || user.role === 'manager'
-export const accountsAccess = user => user.role === 'admin' || user.role === 'account_manager'
+export const accountsAccess = user => user.role === 'admin' || accessOf(user).includes('account_manager')
+// Managers without Accounts can record an expense, but never see totals or other people's entries.
+export const addsExpenses = user => management(user) && !accountsAccess(user)
 export const adminDecidesSpecialty = 'Let admin decide'
 export const specialties = ['Camera', 'Editor', 'Designer', 'Developer', 'Social Media Manager', adminDecidesSpecialty]
 export const specialtyLabel = value => !value || value === 'Other' ? adminDecidesSpecialty : value
@@ -26,7 +53,7 @@ export const sections = {
     ['phone', 'Phone', 'tel', true], ['category', 'Service or category', 'text', true],
     ['gstin', 'GSTIN', 'text', true], ['address', 'Billing address', 'textarea', true], ['notes', 'Notes', 'textarea', true]
   ] },
-  bills: { label: 'Client bills', singular: 'bill', description: 'Track invoices, due dates and payments.', fields: [
+  bills: { label: 'Vendor bills', singular: 'bill', description: 'Track vendor invoices, due dates and payments.', fields: [
     ['title', 'Invoice reference'], ['vendor', 'Vendor', 'vendor'], ['amount', 'Invoice total (₹)', 'money'],
     ['invoiceDate', 'Invoice date', 'date', true], ['date', 'Due date', 'date'], ['notes', 'Notes', 'textarea', true]
   ] },
@@ -43,7 +70,7 @@ export const billPaid = bill => bill.status === 'Paid' ? bill.amount
   : (bill.payments || []).reduce((total, payment) => total + payment.amount, 0)
 export const billBalance = bill => bill.amount - billPaid(bill)
 export function billStatus(bill, today) {
-  if (bill.status === 'Paid') return 'Paid'
+  if (bill.status === 'Paid' || billBalance(bill) <= 0) return 'Paid'
   if (bill.date && bill.date < today) return 'Overdue'
   return billPaid(bill) ? 'Partially paid' : 'Unpaid'
 }

@@ -10,6 +10,7 @@ import { closeAlertStreams } from './alerts.js'
 import { atlasUri } from './atlas.js'
 import { connect } from './db.js'
 import { ensureAdmin } from './admin.js'
+import { ensureJobRoles } from './people.js'
 
 app.locals.databaseMode = 'atlas'
 app.locals.apiOnly = process.env.NODE_ENV !== 'production'
@@ -43,6 +44,7 @@ try {
 
   const database = await connect(atlasUri())
   await ensureAdmin()
+  await ensureJobRoles()
 
   if (!app.locals.apiOnly) {
     // Hostinger builds the frontend before launching the application.

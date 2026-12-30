@@ -153,6 +153,7 @@ export function Badge({ status }) {
     Production: 'orange', Editing: 'purple', 'Manager review': 'blue', Complete: 'green', Completed: 'green',
     Pending: 'orange', Approved: 'green', Declined: 'red', Rejected: 'red', Unpaid: 'orange', 'Partially paid': 'blue', Paid: 'green',
     Active: 'green', Suspended: 'orange', Overdue: 'red', Resolved: 'green',
+    'Waiting for approval': 'orange', 'On hold': 'orange', Posted: 'green', 'Partly posted': 'blue', Scheduled: 'blue',
     Blocked: 'red', Assigned: 'blue', 'In progress': 'purple', 'Open blocker': 'red', 'Needs your attention': 'red'
   }[status] || 'neutral'
   return <span className={'badge ' + color}><i />{status}</span>
@@ -221,6 +222,8 @@ export function RecordForm({ section, record, defaults, team, data, close, save,
   return <Container className={['expenses', 'bills'].includes(section) ? 'expense-entry-dialog' : undefined} title={(record ? 'Edit ' : 'New ') + singular} close={close} busy={working}>
     <form className="form-grid" onSubmit={submit}>
       {fields.map(([key, label, type = 'text', optional]) => {
+        // Managers without Accounts have no campaign budgets to link.
+        if (key === 'campaign' && !data.expenses) return null
         if (key === 'campaign' || (section === 'bills' && key === 'amount')) return <React.Fragment key={key}>
           <CampaignLinkFields record={record} disabled={working} onTotalChange={setResourceTotal} />
           {key === 'amount' && <label>{isAllocatedAmount ? 'Total amount (₹)' : label}{renderAmount(key, record?.[key] ?? defaults?.[key])}</label>}

@@ -17,7 +17,7 @@
 .cc-ready { --cc-tint: #fdeee2; --cc-ink: #a03f14; }
 .cc-partial { --cc-tint: #e8f0fb; --cc-ink: #2a5796; }
 .cc-posted { --cc-tint: #e6f4ea; --cc-ink: #1f6a3a; }
-.cc-title { display: flex; gap: 5px; align-items: flex-start; font-size: .82rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.cc-title { display: flex; gap: 5px; align-items: flex-start; font-size: .82rem; font-weight: 700; line-height: 1.25; min-width: 0; overflow-wrap: break-word; word-break: break-word; }
 .cc-title svg { flex: none; margin-top: 1px; color: var(--cc-ink); }
 .cc-clients { font-size: .74rem; color: #665753; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-state { font-size: .74rem; font-weight: 700; color: var(--cc-ink); }

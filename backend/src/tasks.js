@@ -1,13 +1,14 @@
 import { z } from 'zod'
-import { Task, User } from './db.js'
+import { Task, User, records } from './db.js'
 import { administrator, management, must } from './access.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const statuses = ['Assigned', 'In progress', 'Blocked', 'Complete']
-const taskDetails = z.object({
+export const taskDetails = z.object({
   title: z.string().trim().min(1).max(160),
   description: z.string().trim().max(4000),
   deadline: z.iso.date(),
+  client: id.or(z.literal('')).default(''),
   assignees: z.array(id).min(1).max(50).transform(values => [...new Set(values)])
 })
 const revision = z.number().int().nonnegative()
@@ -17,13 +18,17 @@ const taskChange = z.discriminatedUnion('action', [
   z.object({ action: z.literal('message'), kind: z.enum(['Comment', 'Flag']), text: z.string().trim().min(1).max(2000) })
 ])
 const scope = user => management(user) ? {} : { assignees: user.id }
-const activity = (user, kind, text) => ({
+export const activity = (user, kind, text) => ({
   kind, text, actor: user.id, actorName: user.name, at: new Date()
 })
 
-async function validateAssignees(ids) {
-  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null }) === ids.length,
+export async function validateAssignees(ids) {
+  must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null, role: { $ne: 'client' } }) === ids.length,
     422, 'Select active employees for this task.')
+}
+
+async function validateClient(client) {
+  must(!client || await records.clients.exists({ _id: client }), 422, 'Select a valid client.')
 }
 
 export function mountTasks(app) {
@@ -33,7 +38,7 @@ export function mountTasks(app) {
   app.post('/api/tasks', async (req, res) => {
     must(management(req.user), 403, 'Manager access is required.')
     const details = taskDetails.parse(req.body)
-    await validateAssignees(details.assignees)
+    await Promise.all([validateAssignees(details.assignees), validateClient(details.client)])
     res.status(201).json(await Task.create({
       ...details, owner: req.user.id, status: statuses[0],
       activity: [activity(req.user, 'Assigned', 'Task created')]
@@ -63,7 +68,7 @@ export function mountTasks(app) {
     let update
     if (change.action === 'edit') {
       must(management(req.user), 403, 'Manager access is required.')
-      await validateAssignees(change.details.assignees)
+      await Promise.all([validateAssignees(change.details.assignees), validateClient(change.details.client)])
       update = { $set: change.details, $push: { activity: activity(req.user, 'Edited', 'Task details updated') } }
     } else if (change.action === 'status') {
       if (!management(req.user)) filter.status = { $nin: ['Complete', change.status] }

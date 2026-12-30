@@ -21,6 +21,30 @@ Click your name or avatar to open My profile. All roles, including Admin, can ch
 
 `ADMIN_PASSWORD` and `ADMIN_EMAIL` are used for initial admin bootstrapping. Once the administrator exists, restarting the application does not replace their database password with the environment password. Keep the bootstrap settings private.
 
+## Users and roles
+
+Admins and HR open **Users & roles** to create roles, add people and assign roles. A new installation starts with Video Editor, Graphic Designer, Cameraman, Director / DOP, Script Writer, Social Media Manager, Marketing, Tech, Intern, Manager, HR, Accounts and Client.
+
+A role has a name, an access level and, for staff, a type of work. The type of work decides whether someone sends finished files to the content box (editing or design), schedules and posts (social media), or does not use the calendar (script writing). Accounts created before roles existed keep their access, and their old job title still decides their type of work until someone gives them a role.
+
+- One person can have several roles, such as Manager and Accounts, and gets everything those roles allow. A client account cannot have another role.
+- Only admins and people with an Accounts role can open the Accounts section. Several people can have it.
+- A manager without Accounts can add expenses under **My expenses**. They see only their own entries, with no totals, budgets, bills or campaign costs.
+- HR can give Staff, Manager and Client access. Only an admin can create or change people with HR or Accounts access, and only an admin can delete accounts.
+- Nobody can change their own role, and the access of a role is fixed while people have it.
+- A Client account belongs to one client. It only sees that client's own content once it is ready and has a date. Content shared with another client is left out. The server refuses every other request from a client account. See [Client portal](#client-portal).
+
+## Client portal
+
+Create the login in **Users & roles** with the Client role and choose the client. The client then sees:
+
+- **Home**: posts and tasks for a month, and the amount due.
+- **Calendar** and **Media**: their ready, dated content.
+- **Tasks**: they ask for work. It shows under **Tasks** for managers and admins, who approve it with a deadline and people, or decline it with a reply. Approving creates a normal task. The client sees its progress, never the people, comments or internal instructions.
+- **Bills**: their bills, payments, reminders and a PDF of each bill.
+
+Admins and people with Accounts access manage **Accounts > Client bills**, where they record payments and send reminders. A reminder always shows in the portal. It is also emailed when `SMTP_URL` and `MAIL_FROM` are set. **Open in WhatsApp** prepares a message when the client has a phone number saved. **Vendor bills** are separate: they are what the business owes.
+
 ## Existing records stored on the Mac
 
 Stop the old CRM before running `npm run connect:atlas`. This one-time command copies and verifies existing local records before starting the Atlas-backed CRM. Record IDs are preserved, conflicts stop the copy, and sessions are excluded. Afterward, use `npm start` for normal operation and sign in again.
@@ -44,6 +68,12 @@ Images, videos, audio and PDFs can be viewed or played in the CRM. A set is show
 
 Uploaded content is ready immediately. Files go to the Drive folder configured below and are downloaded through the CRM, so the person downloading does not need Drive access.
 
+### Files from projects and tasks
+
+When an editor or designer submits files on a project, the files also go to the content box under the project's name. Files from shoot, description and script stages are left out, and the person submitting can untick **Send to the content box**. If the project still has a stage with "review" or "approval" in its name, the content shows **Waiting for approval** and becomes ready when that stage is passed.
+
+On a task, the assigned editor or designer selects **Send files**. They arrive under the task's name and are ready immediately, because tasks have no approval step. This applies to staff whose job title mentions editing, design, graphics, creative, motion or animation.
+
 ### Schedule and post
 
 Staff whose job title contains "Social Media" or "SMM" see all ready content. They filter the box by client and drag content onto a date, or use its schedule button on a phone. They then add the description and choose platforms. Scheduled content can be dragged to another date or back to the box until part of it is posted.
@@ -52,7 +82,7 @@ They take an item, download its files, post it manually and mark each platform a
 
 ### Access
 
-Managers see everything. Other staff see the content they added and the content of their projects. Script writers and the Account Manager do not have the calendar. Creators can delete their own content while it is in the box; otherwise only an administrator can delete it. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.
+Managers see everything. Other staff see the content they added and the content of their projects. People who only write scripts, and people with only HR or Accounts access, do not have the calendar. Creators can delete their own content while it is in the box; otherwise only an administrator can delete it. Only an administrator can give someone a social media job title; it cannot be chosen at sign-up.
 
 Filter the calendar by a client to see its content. Managers can also set that client's monthly video and graphic targets there.
 

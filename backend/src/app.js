@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { must } from './access.js'
 import { mountAuth } from './auth.js'
+import { mountClientPortal } from './client-portal.js'
+import { mountPeople } from './people.js'
 import { mountAlerts } from './alerts.js'
 import { mountWorkspace } from './workspace.js'
 import { mountDriveUploads } from './drive-uploads.js'
@@ -50,12 +52,14 @@ app.get('/api/health', (_req, res) => {
   res.status(connected ? 200 : 503).json({ status: connected ? 'ok' : 'database-unavailable', databaseMode: app.locals.databaseMode, campaignAllocations: true, stageContributors: true, namedSubstages: true })
 })
 mountAuth(app)
+mountPeople(app)
 mountAlerts(app)
 mountWorkspace(app)
 mountDriveUploads(app)
 mountTasks(app)
 mountCampaigns(app)
 mountContentCalendar(app)
+mountClientPortal(app)
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }))
 const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))

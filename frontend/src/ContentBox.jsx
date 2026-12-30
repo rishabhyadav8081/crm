@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarPlus, Files, Image, Inbox, Layers, Plus, Trash2, Upload } from 'lucide-react'
-import { contentKinds, contentPlatforms, itemClients, previewType } from '../../shared/content-calendar.js'
+import { CalendarPlus, ClipboardList, Files, FolderKanban, Image, Inbox, Layers, Plus, Trash2, Upload } from 'lucide-react'
+import { cleanFileName, contentKinds, contentPlatforms, itemClients, previewType } from '../../shared/content-calendar.js'
 import { calendarPath, fileProblem, uploadContentFile } from './content-upload.js'
 import { LocalMedia, MediaCollage } from './ContentMedia.jsx'
 import { api, Dialog, today } from './ui.jsx'
 
 export const kindLabels = { video: 'Video', graphic: 'Graphic', other: 'Other' }
 const kindOf = file => file.type.startsWith('video/') || previewType(file.name) === 'video' ? 'video' : file.type.startsWith('image/') ? 'graphic' : 'other'
-const cleanName = name => name.replace(/\.[a-z\d]{1,12}$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 160) || 'Untitled'
+const cleanName = (name, task) => ((task ? task.title.slice(0, 100) + ' - ' : '') + cleanFileName(name)).slice(0, 160)
 
 export function DropBox({ choose, label }) {
   const picker = useRef(null)
@@ -21,11 +21,19 @@ export function DropBox({ choose, label }) {
   </div>
 }
 
-export function DropDialog({ initialFiles = [], client, clients, settings, close, saved }) {
-  const [files, setFiles] = useState(() => initialFiles.map(file => ({ file, title: cleanName(file.name) })))
+export function PostMode({ count, mode, setMode }) {
+  return <fieldset className="wide cc-mode"><legend>How should these {count} files be posted?</legend>
+    <label><input type="radio" name="mode" checked={mode === 'set'} onChange={() => setMode('set')} /><span><strong><Layers size={16} aria-hidden="true" />Set of posts</strong>They go out together and always move as one.</span></label>
+    <label><input type="radio" name="mode" checked={mode === 'single'} onChange={() => setMode('single')} /><span><strong><Files size={16} aria-hidden="true" />Single posts</strong>Each file is its own post with its own date.</span></label>
+  </fieldset>
+}
+
+// A task fills in the title and client, so its files arrive in the box under the task's name.
+export function DropDialog({ initialFiles = [], task, client, clients, settings, close, saved }) {
+  const [files, setFiles] = useState(() => initialFiles.map(file => ({ file, title: cleanName(file.name, task) })))
   const [mode, setMode] = useState('')
-  const [title, setTitle] = useState('')
-  const [clientId, setClientId] = useState(client || '')
+  const [title, setTitle] = useState(task?.title || '')
+  const [clientId, setClientId] = useState(task?.client || client || '')
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState('')
   const jobs = useRef(null)
@@ -39,7 +47,7 @@ export function DropDialog({ initialFiles = [], client, clients, settings, close
     const added = Array.from(list)
     const problem = fileProblem(added, files.length)
     setError(problem)
-    if (!problem) setFiles(current => [...current, ...added.map(file => ({ file, title: cleanName(file.name) }))])
+    if (!problem) setFiles(current => [...current, ...added.map(file => ({ file, title: cleanName(file.name, task) }))])
   }
   // Each job is one item in the box. Finished steps are remembered, so Retry never adds content twice.
   async function run() {
@@ -77,11 +85,11 @@ export function DropDialog({ initialFiles = [], client, clients, settings, close
     if (!files.length) return setError('Drop at least one file.')
     if (several && !mode) return setError('Choose whether these files are a set or single posts.')
     const make = (rows, name, isSet) => ({ files: rows.map(row => row.file), uploaded: 0,
-      details: { title: name.trim(), clientId, kind: kindOf(rows[0].file), isSet } })
+      details: { title: name.trim(), clientId, kind: kindOf(rows[0].file), isSet, ...(task ? { taskId: task._id } : {}) } })
     jobs.current = separate ? files.map(row => make([row], row.title, false)) : [make(files, title, several)]
     void run()
   }
-  return <Dialog title="Drop content" close={() => jobs.current?.some(job => job.id) ? saved(0) : close()} busy={working} className="cc-dialog">
+  return <Dialog title={task ? 'Send finished files' : 'Drop content'} context={task?.title} close={() => jobs.current?.some(job => job.id) ? saved(0) : close()} busy={working} className="cc-dialog">
     {progress ? <div className="detail-body cc-detail">
       <div className="cc-upload" role="status"><strong>{progress.name}</strong>
         <progress max="100" value={progress.percent || 0} aria-label="Upload progress" />
@@ -90,17 +98,14 @@ export function DropDialog({ initialFiles = [], client, clients, settings, close
       {progress.active ? <p>Keep this page open until the upload finishes.</p>
         : <div className="dialog-actions"><button type="button" className="button primary" onClick={run}>Retry</button></div>}
     </div> : <form className="form-grid" onSubmit={submit}>
-      <label className="wide">Client<select required value={clientId} onChange={event => setClientId(event.target.value)}>
+      <label className="wide">Client<select required disabled={Boolean(task?.client)} value={clientId} onChange={event => setClientId(event.target.value)}>
         <option value="">Select client</option>{clients.map(entry => <option key={entry._id} value={entry._id}>{entry.title}</option>)}</select></label>
       {!separate && <label className="wide">{several ? 'Title for the set' : 'Title'}<input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="e.g. Diwali offer" /></label>}
       <div className="wide cc-form-files">
         {settings?.enabled ? <DropBox choose={add} label={files.length ? 'Drop more files here' : 'Drop your finished files here'} />
           : settings && <p className="error">Google Drive uploads are not connected. Ask your admin to check the Drive connection.</p>}
       </div>
-      {several && <fieldset className="wide cc-mode"><legend>How should these {files.length} files be posted?</legend>
-        <label><input type="radio" name="mode" checked={mode === 'set'} onChange={() => { setMode('set'); setError('') }} /><span><strong><Layers size={16} aria-hidden="true" />Set of posts</strong>They go out together and always move as one.</span></label>
-        <label><input type="radio" name="mode" checked={mode === 'single'} onChange={() => { setMode('single'); setError('') }} /><span><strong><Files size={16} aria-hidden="true" />Single posts</strong>Each file is its own post with its own date.</span></label>
-      </fieldset>}
+      {several && <PostMode count={files.length} mode={mode} setMode={value => { setMode(value); setError('') }} />}
       {!!files.length && <ul className="cm-tiles wide">{files.map((row, index) => <li key={index}>
         <LocalMedia file={row.file} />
         {separate ? <input aria-label={'Title for ' + row.file.name} required maxLength={160} value={row.title}
@@ -170,7 +175,7 @@ export function BoxEditDialog({ item, clients, close, save }) {
   </Dialog>
 }
 
-export function ContentBox({ items, names, client, setClient, canAdd, canArrange, dragging, startDrag, endDrag, returnItem, addFiles, onSelect, onSchedule }) {
+export function ContentBox({ setInBox, items, names, client, setClient, canAdd, canArrange, dragging, startDrag, endDrag, returnItem, addFiles, onSelect, onSchedule }) {
   const [over, setOver] = useState(false)
   const counts = useMemo(() => {
     const result = {}
@@ -181,6 +186,7 @@ export function ContentBox({ items, names, client, setClient, canAdd, canArrange
   // Accept files from the computer, and scheduled content that is dragged back.
   const accepts = event => dragging ? Boolean(dragging.date) : canAdd && event.dataTransfer.types.includes('Files')
   return <aside className={'panel cc-box' + (over ? ' cc-box-over' : '')} aria-label="Content box"
+    onPointerEnter={event => { if (event.pointerType === 'mouse') setInBox(true) }} onPointerLeave={() => setInBox(false)}
     onDragOver={event => { if (accepts(event)) { event.preventDefault(); setOver(true) } }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(false) }}
     onDrop={event => {
@@ -202,7 +208,8 @@ export function ContentBox({ items, names, client, setClient, canAdd, canArrange
         <button type="button" className="cc-box-open" onClick={() => onSelect(item)}>
           <MediaCollage item={item} />
           <strong>{item.title}</strong><span className="cc-box-client">{itemClients(item).map(id => names[id] || 'Unknown client').join(', ')}</span>
-          <small>{item.isSet ? <><Layers size={13} aria-hidden="true" />Set of {item.attachments.length}</> : kindLabels[item.kind]}{!item.ready && ' · Not ready yet'}</small></button>
+          <small>{item.isSet ? <><Layers size={13} aria-hidden="true" />Set of {item.attachments.length}</> : kindLabels[item.kind]}{!item.ready && (item.awaitingApproval ? ' · Waiting for approval' : ' · Not ready yet')}</small>
+          {item.source && <span className="cc-source">{item.source.type === 'task' ? <ClipboardList size={13} aria-hidden="true" /> : <FolderKanban size={13} aria-hidden="true" />}{item.source.type === 'task' ? 'From task' : 'From project'}{!item.title.startsWith(item.source.title) && ': ' + item.source.title}</span>}</button>
         {item.canSchedule && item.ready && <button type="button" className="icon-button" aria-label={'Schedule ' + item.title} title="Schedule" onClick={() => onSchedule(item)}><CalendarPlus size={18} /></button>}
       </li>)}</ul></>
       : <div className="cc-box-empty"><Image size={22} aria-hidden="true" /><p>{items.length ? 'Nothing here for this client.' : canAdd ? 'Nothing is waiting. Drop finished files here.' : 'Nothing is waiting.'}</p></div>}

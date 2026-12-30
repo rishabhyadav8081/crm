@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, ExternalLink, FileAudio, FileText, Image, Play, Trash2, Clapperboard } from 'lucide-react'
-import { previewType } from '../../shared/content-calendar.js'
+import { displayFileName as displayName, previewType } from '../../shared/content-calendar.js'
 import { calendarPath } from './content-upload.js'
 
 const icons = { image: Image, video: Clapperboard, audio: FileAudio }
 const fileUrl = (item, file, view = '') => '/api' + calendarPath + '/' + item.id + '/files/' + file.index + view
-// Drive names include the title and an upload code. People recognise the original filename.
-const displayName = name => name.match(/ - [\da-f]{8} - (.+)$/)?.[1] || name
 
 // Drive creates thumbnails a little after upload. Until then, show the file itself.
 export function MediaThumb({ item, file }) {
@@ -19,7 +17,7 @@ export function MediaThumb({ item, file }) {
     {!steps[step] ? <span className="cm-icon"><Icon size={24} aria-hidden="true" /></span>
       : steps[step] === 'original' && type === 'video' ? <video src={fileUrl(item, file, '/view') + '#t=0.1'} muted playsInline preload="metadata" tabIndex={-1} onError={next} />
         : <img alt="" loading="lazy" draggable={false} src={fileUrl(item, file, steps[step] === 'thumbnail' ? '/thumbnail' : '/view')} onError={next} />}
-    {type === 'video' && <span className="cm-play"><Play size={16} fill="currentColor" aria-hidden="true" /></span>}
+    {type === 'video' && steps[step] && <span className="cm-play"><Play size={16} fill="currentColor" aria-hidden="true" /></span>}
   </span>
 }
 

@@ -1,12 +1,38 @@
 import { management } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useCallback, useEffect, useState } from 'react'
-import { Flag, Plus, RefreshCw } from 'lucide-react'
+import { Flag, Plus, RefreshCw, Upload } from 'lucide-react'
+import { isContentMaker } from '../../shared/content-calendar.js'
+import { ClientRequests } from './ClientRequests.jsx'
+import { DropDialog } from './ContentBox.jsx'
+import { contentState } from './ContentCalendarGrid.jsx'
+import { MediaCollage } from './ContentMedia.jsx'
 import { api, Badge, InlinePanel, Empty, formatDate, Person, today, RowNumber } from './ui.jsx'
 
 const statuses = ['Assigned', 'In progress', 'Blocked', 'Complete']
 
-function TaskForm({ task, team, close, save }) {
+// Finished files go to the content box under the task's name, ready for the social media team.
+function TaskContent({ task, reload }) {
+  const [data, setData] = useState(null)
+  const [settings, setSettings] = useState(null)
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState('')
+  const load = useCallback(() => api('/content-calendar/source/task/' + task._id).then(value => { setData(value); setError('') })
+    .catch(problem => setError(problem.message)), [task._id])
+  useEffect(() => { void load() }, [load])
+  useEffect(() => { api('/handoff-drive').then(setSettings).catch(() => setSettings({ enabled: false })) }, [])
+  return <section className="task-content">
+    <div className="task-content-head"><div><h3>Finished files</h3><p>Send approved work to the content box for posting.</p></div>
+      <button type="button" className="button primary" disabled={!data || !settings} onClick={() => setOpen(true)}><Upload size={16} />Send files</button></div>
+    {!!data?.items.length && <ul>{data.items.map(item => <li key={item.id}><MediaCollage item={item} /><strong>{item.title}</strong>
+      <span>{item.date ? formatDate(item.date) + ' · ' : 'In the content box · '}{contentState(item).label}</span></li>)}</ul>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {open && <DropDialog task={task} clients={data.clients} settings={settings} close={() => setOpen(false)}
+      saved={async () => { setOpen(false); await Promise.all([load(), reload()]) }} />}
+  </section>
+}
+
+function TaskForm({ task, clients, team, close, save }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   async function submit(event) {
@@ -19,7 +45,7 @@ function TaskForm({ task, team, close, save }) {
     }
     setWorking(true)
     setError('')
-    try { await save({ title: form.get('title'), description: form.get('description'), deadline: form.get('deadline'), assignees }) }
+    try { await save({ title: form.get('title'), description: form.get('description'), deadline: form.get('deadline'), client: form.get('client'), assignees }) }
     catch (problem) { setError(problem.message) }
     finally { setWorking(false) }
   }
@@ -27,6 +53,8 @@ function TaskForm({ task, team, close, save }) {
     <form className="form-grid" onSubmit={submit}>
       <label>Task name<input name="title" required maxLength={160} defaultValue={task?.title} /></label>
       <label>Deadline<input name="deadline" type="date" required defaultValue={task?.deadline} /></label>
+      <label className="wide">Client (optional)<select name="client" defaultValue={task?.client || ''}><option value="">No client</option>
+        {clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>
       <label className="wide">Instructions<textarea name="description" maxLength={4000} rows={3} defaultValue={task?.description} /></label>
       <fieldset className="wide assignee-options"><legend>Assigned employees</legend>
         {team.filter(person => person.active).map(person => <label key={person._id}>
@@ -41,7 +69,7 @@ function TaskForm({ task, team, close, save }) {
   </InlinePanel>
 }
 
-function TaskDetail({ task, team, manage, admin, close, edit, save, reload }) {
+function TaskDetail({ task, user, team, manage, admin, close, edit, save, reload }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function update(change, form) {
@@ -57,7 +85,7 @@ function TaskDetail({ task, team, manage, admin, close, edit, save, reload }) {
     refresh: reload })
   return <InlinePanel title={task.title} close={close} busy={busy}>
     <div className="detail-body">
-      <div className="task-meta"><Badge status={task.status} /><span>Due {formatDate(task.deadline)}</span></div>
+      <div className="task-meta"><Badge status={task.status} /><span>Due {formatDate(task.deadline)}</span>{task.request && <span>Requested by the client, who can follow its status</span>}</div>
       {task.description && <p className="preserve-lines">{task.description}</p>}
       <div className="task-people">{task.assignees.map(id => <Person key={id} team={team} id={id} />)}</div>
       <div className="task-meta">
@@ -67,6 +95,7 @@ function TaskDetail({ task, team, manage, admin, close, edit, save, reload }) {
         </select></label>}
         {manage && <button className="button secondary" disabled={busy} onClick={edit}>Edit task</button>}
       </div>
+      {(manage || (task.assignees.includes(user._id) && isContentMaker(user))) && <TaskContent task={task} reload={reload} />}
       <div className="history"><h3>Activity</h3>{selection.controls}{selection.feedback}<ul>{[...task.activity].reverse().map(entry => <li key={entry._id}>
         {messages.includes(entry) && selection.checkbox(entry)}
         <strong>{entry.kind === 'Flag' && <Flag size={14} className="overdue" aria-label="Flag" />} {entry.kind}</strong>
@@ -87,7 +116,7 @@ function TaskDetail({ task, team, manage, admin, close, edit, save, reload }) {
   </InlinePanel>
 }
 
-export function Tasks({ team, user, taskId, go }) {
+export function Tasks({ requests, refreshRequests, clients, team, user, taskId, go }) {
   const [tasks, setTasks] = useState(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -115,19 +144,20 @@ export function Tasks({ team, user, taskId, go }) {
       setTasks(previous => previous.filter(item => !removed.includes(item._id)))
       return load()
     } })
-  if (dialog?.mode === 'form') return <TaskForm task={selected} team={team} close={close}
+  if (dialog?.mode === 'form') return <TaskForm task={selected} clients={clients} team={team} close={close}
     save={details => selected ? save('PATCH', { action: 'edit', details, revision: selected.revision }) : save('POST', details)} />
   if (taskId) {
     if (error) return <p className="error" role="alert">{error} <button className="text-button" onClick={load}>Retry</button></p>
     if (!tasks) return <p role="status">Loading task…</p>
     if (!selected) return <Empty title="Task unavailable" />
-    return <TaskDetail task={selected} team={team} manage={manage} admin={user.role === 'admin'} reload={load} close={close}
+    return <TaskDetail task={selected} user={user} team={team} manage={manage} admin={user.role === 'admin'} reload={load} close={close}
       edit={() => setDialog({ mode: 'form' })} save={change => save('PATCH', change, true)} />
   }
   return <>
     <div className="page-head"><div><h1>Tasks</h1><p>Assignments, deadlines and updates from your team.</p></div>
       {manage && <button className="button primary" onClick={() => setDialog({ mode: 'form' })}><Plus size={17} />Assign task</button>}</div>
     {error && <p className="error" role="alert">{error}</p>}
+    {manage && <ClientRequests requests={requests} team={team} refresh={refreshRequests} reloadTasks={load} />}
     <section className="panel">
       <div className="toolbar"><input type="search" aria-label="Search tasks" placeholder="Search tasks" value={query} onChange={event => setQuery(event.target.value)} />
         <select aria-label="Task status" value={status} onChange={event => setStatus(event.target.value)}>

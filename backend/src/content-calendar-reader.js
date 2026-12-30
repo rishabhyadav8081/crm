@@ -8,7 +8,7 @@ export function calendarMonthBounds(month) {
 }
 
 export function calendarSummary(item) {
-    return { id: String(item._id), version: item.__v, title: item.title, date: item.date ?? null, clientId: item.clientId, description: item.description || '', isSet: Boolean(item.isSet), kind: item.kind, projectId: item.projectId, ready: item.ready, createdBy: item.createdBy, socialManagerIds: item.socialManagerIds, destinations: item.destinations.map(({ clientId, platform, status, history }) => { const posted = status === 'posted' ? history?.at(-1) : undefined; return { clientId, platform, status, ...(posted ? { postedBy: posted.actorId, postedAt: posted.at } : {}) } }), locked: item.destinations.some(value => value.status === 'posted' || value.history?.length > 0), attachments: item.attachments.map(({ name, fileId }, index) => ({ name, index, ...(fileId ? {} : { link: true }) })) }
+    return { id: String(item._id), version: item.__v, title: item.title, date: item.date ?? null, clientId: item.clientId, description: item.description || '', isSet: Boolean(item.isSet), awaitingApproval: Boolean(item.awaitingApproval), source: item.source ? { type: item.source.type, id: item.source.id, title: item.source.title } : undefined, kind: item.kind, projectId: item.projectId, ready: item.ready, createdBy: item.createdBy, socialManagerIds: item.socialManagerIds, destinations: item.destinations.map(({ clientId, platform, status, history }) => { const posted = status === 'posted' ? history?.at(-1) : undefined; return { clientId, platform, status, ...(posted ? { postedBy: posted.actorId, postedAt: posted.at } : {}) } }), locked: item.destinations.some(value => value.status === 'posted' || value.history?.length > 0), attachments: item.attachments.map(({ name, fileId }, index) => ({ name, index, ...(fileId ? {} : { link: true }) })) }
     }
 
 async function readableItems(user, items, { loadProjects, loadClientScope }) {
@@ -39,4 +39,8 @@ export async function readCalendarMonth(user, month, { loadItems, ...loaders }) 
 export async function readCalendarBox(user, { loadItems, ...loaders }) {
     const items = await loadItems()
     return readableItems(user, items.filter(item => !item.date), loaders)
+}
+
+export async function readCalendarSource(user, { loadItems, ...loaders }) {
+    return readableItems(user, await loadItems(), loaders)
 }
