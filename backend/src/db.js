@@ -69,9 +69,25 @@ requestSchema.index({ client: 1, createdAt: -1 })
 requestSchema.index({ status: 1, createdAt: -1 })
 export const ClientRequest = mongoose.model('ClientRequest', requestSchema)
 
+const partyFields = { _id: false, name: String, address: String, gstin: String }
+const companyFields = { ...partyFields, email: String, website: String }
+const itemFields = [{ _id: false, description: String, hsn: String, quantity: Number, rate: Number }]
+
+// The company a client is billed through. Several clients can share one, such as two projects of the same group.
+const billingProfileSchema = new Schema({
+  clients: { type: [String], unique: true }, billTo: partyFields, shipTo: Boolean, placeOfSupply: String, termsDays: Number,
+  subject: String, poNumber: String, items: itemFields, discount: Number, taxRate: Number, monthly: Boolean
+}, timestamps)
+export const BillingProfile = mongoose.model('BillingProfile', billingProfileSchema)
+// Our own details and the bank account printed on invoices. They are kept here because the code is public.
+export const BillingSettings = mongoose.model('BillingSettings', new Schema({ key: { type: String, unique: true }, company: companyFields, notes: String }, timestamps))
+
 // Money a client owes us. Vendor bills are kept separately in records.bills. `date` is the due date in both.
 const clientInvoiceSchema = new Schema({
   client: String, number: { type: String, unique: true }, title: String, amount: Number, invoiceDate: String, date: String, notes: String, owner: String,
+  // What was printed on the invoice. Later changes to a company's details never change an invoice that was already sent.
+  seller: { type: companyFields, default: undefined }, billTo: { type: partyFields, default: undefined }, shipTo: Boolean, placeOfSupply: String,
+  subject: String, poNumber: String, items: { type: itemFields, default: undefined }, discount: Number, taxRate: Number,
   payments: [{ amount: Number, date: String, method: String, reference: String, actor: String, actorId: String }],
   reminders: [{ message: String, at: Date, actor: String, actorId: String, emailed: Boolean }]
 }, timestamps)
@@ -109,7 +125,7 @@ export async function connect(uri) {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000
   })
-  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
+  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, BillingProfile, BillingSettings, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
   // Several people can now have Accounts, so remove the old one-person rule from existing databases.
   await User.collection.dropIndex('single_account_manager').catch(error => { if (error.codeName !== 'IndexNotFound') throw error })
   return mongoose.connection.name

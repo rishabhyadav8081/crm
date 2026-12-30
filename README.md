@@ -45,6 +45,17 @@ Create the login in **Users & roles** with the Client role and choose the client
 
 Admins and people with Accounts access manage **Accounts > Client bills**, where they record payments and send reminders. A reminder always shows in the portal. It is also emailed when `SMTP_URL` and `MAIL_FROM` are set. **Open in WhatsApp** prepares a message when the client has a phone number saved. **Vendor bills** are separate: they are what the business owes.
 
+### Client bills and GST invoices
+
+- **Billing details** holds the company each client is billed through: legal name, address, GSTIN, place of supply, items, discount, GST and payment terms. Clients that are billed together share one entry, and each of them can see its bills.
+- **Our details and bank** holds what is printed about the business. It is stored in the database. Never add bank details or client GST details to this public repository.
+- **Create monthly bills** creates one invoice for each monthly client with the next numbers. A client already billed in that month is skipped.
+- GST is charged after the discount: CGST and SGST in the same state, IGST for another state. The server works out every total.
+- An issued bill keeps the details it was created with, even when billing details change later.
+- **Import** reads a private JSON file of billing details and past invoices. Importing it again adds only what is missing.
+
+The invoice PDF uses the Ubuntu font. Its licence is in `backend/src/fonts/LICENSE`.
+
 ## Existing records stored on the Mac
 
 Stop the old CRM before running `npm run connect:atlas`. This one-time command copies and verifies existing local records before starting the Atlas-backed CRM. Record IDs are preserved, conflicts stop the copy, and sessions are excluded. Afterward, use `npm start` for normal operation and sign in again.

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, BellRing, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Download, House, Images, Layers, Play, Plus, ReceiptText } from 'lucide-react'
+import { ArrowRight, BellRing, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, House, Images, Layers, Play, Plus, Printer, ReceiptText } from 'lucide-react'
 import { postingSummary, previewType } from '../../shared/content-calendar.js'
 import { openStages } from '../../shared/client-portal.js'
 import { billBalance, billPaid, billStatus } from '../../shared/workspace.js'
@@ -198,7 +198,7 @@ function Bills({ data }) {
     <div className="cp-amount"><strong>{amount(invoice.amount)}</strong><small className={billStatus(invoice, now) === 'Overdue' ? 'overdue' : ''}>{billBalance(invoice) > 0
       ? (billPaid(invoice) ? amount(billBalance(invoice)) + ' left, due ' : 'Due ') + formatDate(invoice.date) : 'Paid ' + formatDate(invoice.payments.map(payment => payment.date).sort().at(-1))}</small></div>
     <Badge status={billStatus(invoice, now)} />
-    <a className="button secondary" href={'/api/client-portal/invoices/' + invoice._id + '/pdf'} target="_blank" rel="noopener noreferrer" aria-label={'Download bill ' + invoice.number}><Download size={15} />PDF</a></div>
+    <a className="button secondary" href={'/api/client-portal/invoices/' + invoice._id + '/pdf'} target="_blank" rel="noopener noreferrer" aria-label={'Print or download bill ' + invoice.number}><Printer size={15} />Print</a></div>
     {invoice.notes && <p className="cp-notes">{invoice.notes}</p>}
     {billBalance(invoice) > 0 && invoice.reminder && <p className="cp-notes cp-notice"><BellRing size={15} aria-hidden="true" /><span>{invoice.reminder.message} <small>Sent {formatDate(invoice.reminder.at)}</small></span></p>}
     {invoice.payments.length > 0 && <details><summary>Payments ({invoice.payments.length})</summary><ul className="cp-payments">{invoice.payments.map(payment => <li key={payment._id}>
