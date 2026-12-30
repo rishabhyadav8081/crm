@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs'
+import { randomInt } from 'node:crypto'
 import { z } from 'zod'
 import { accessOf, duties, grantableAccess, managesPeople, roleLabel, sortAccess } from '../../shared/workspace.js'
 import { administrator, must } from './access.js'
@@ -15,6 +16,11 @@ const userInput = credentials.extend({
   name: z.string().trim().min(2).max(80), jobRoles, client: id.or(z.literal('')).default(''), active: z.boolean().default(true),
   password: passwordInput.refine(value => value.length >= 8, 'Use at least 8 characters.')
 }).strict()
+const teamInput = z.object({ people: z.array(userInput.pick({ name: true, email: true, jobRoles: true })).min(1).max(30)
+  .refine(people => new Set(people.map(person => person.email)).size === people.length, 'Two people have the same email.') }).strict()
+// Leaves out letters and numbers that are easy to mix up when someone types them.
+const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const temporaryPassword = () => Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join('')
 const userChange = z.object({
   name: z.string().trim().min(2).max(80), jobRoles: jobRoles.optional(), client: id.or(z.literal('')).default(''), active: z.boolean()
 }).strict()
@@ -118,6 +124,23 @@ export function mountPeople(app) {
     // Creating an account must never replace the session of the person creating it.
     try { res.status(201).json(safeUser(await User.create(user))) }
     catch (error) { duplicate(error, 'An account with this email already exists.') }
+  })
+  // Adds everyone or no one. The temporary passwords are returned once and only their hashes are kept.
+  app.post('/api/people/team', async (req, res) => {
+    const { people } = teamInput.parse(req.body)
+    const taken = await User.find({ email: { $in: people.map(person => person.email) } }).select('email').lean()
+    must(!taken.length, 409, 'Already has an account: ' + taken.map(person => person.email).join(', '))
+    const added = [], accounts = []
+    for (const { name, email, jobRoles } of people) {
+      const roles = assigned(await chosenRoles(req.user, jobRoles))
+      must(roles.role !== 'client', 422, 'Add client accounts one at a time.')
+      const password = temporaryPassword()
+      added.push({ name, email, password })
+      accounts.push({ name, email, ...roles, client: '', active: true, password: await bcrypt.hash(password, 12) })
+    }
+    try { await User.db.transaction(session => User.create(accounts, { session, ordered: true })) }
+    catch (error) { duplicate(error, 'An account with one of these emails already exists.') }
+    res.status(201).set('Cache-Control', 'no-store').json(added)
   })
   app.patch('/api/people/users/:id', async (req, res) => {
     const userId = id.parse(req.params.id)

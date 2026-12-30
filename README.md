@@ -32,6 +32,7 @@ A role has a name, an access level and, for staff, a type of work. The type of w
 - A manager without Accounts can add expenses under **My expenses**. They see only their own entries, with no totals, budgets, bills or campaign costs.
 - HR can give Staff, Manager and Client access. Only an admin can create or change people with HR or Accounts access, and only an admin can delete accounts.
 - Nobody can change their own role, and the access of a role is fixed while people have it.
+- **Add team from file** reads a private JSON file with names and roles: `{ "type": "bih-team", "people": [{ "name": "", "roles": ["Manager"], "email": "" }] }`. Emails can be typed on the screen. New people get a temporary password that is shown once. Never add this file to the public repository.
 - A Client account belongs to one client. It only sees that client's own content once it is ready and has a date. Content shared with another client is left out. The server refuses every other request from a client account. See [Client portal](#client-portal).
 
 ## Client portal

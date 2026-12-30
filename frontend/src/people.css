@@ -36,3 +36,16 @@
   .people-roles .people-actions { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (max-width: 420px) { .people-choices { grid-template-columns: minmax(0, 1fr); } }
+.people-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-dialog { width: min(640px, calc(100% - 24px)); }
+.team-rows, .team-result ul { margin: 0; padding: 0; list-style: none; border: 1px solid #eadfd8; border-radius: 10px; }
+.team-rows li, .team-result li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 8px 14px; padding: 11px 14px; overflow-wrap: anywhere; }
+.team-rows li + li, .team-result li + li { border-top: 1px solid #f0e8e3; }
+.team-rows li > div, .team-result li > div { display: grid; gap: 2px; min-width: 0; }
+.team-rows li > div span, .team-result li span, .team-rows li > p { font-size: .83rem; color: #706260; }
+.team-result { display: grid; gap: 15px; }
+.team-result li { grid-template-columns: minmax(0, 1fr) auto; }
+.team-result code { font-size: .95rem; font-weight: 600; user-select: all; }
+.form-grid .team-existing { display: flex; align-items: flex-start; gap: 9px; font-weight: 500; }
+.form-grid .team-existing input { flex: none; width: 17px; height: 17px; min-height: 0; margin: 1px 0 0; }
+@media (max-width: 600px) { .team-rows li { grid-template-columns: minmax(0, 1fr); } }

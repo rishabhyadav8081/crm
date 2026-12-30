@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Eye, EyeOff, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Eye, EyeOff, Pencil, Plus, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import { accessDetails, accessLabel, accessOf, adminDecidesSpecialty, duties, grantableAccess, roleLabel, specialtyLabel } from '../../shared/workspace.js'
+import { AddTeam } from './AddTeam.jsx'
 import { useSelectDelete } from './SelectDelete.jsx'
 import { api, Avatar, Badge, Dialog, Empty } from './ui.jsx'
 import './people.css'
@@ -119,8 +120,9 @@ export function People({ user, tab, go, refreshTeam }) {
   const removal = dialog?.remove
   return <>
     <div className="page-head"><div><h1>Users & roles</h1><p>Create roles, add people and give each person one or more roles.</p></div>
+      <div className="people-head-actions">{view === 'users' && <button type="button" className="button secondary" disabled={!data} onClick={() => { setNotice(''); setDialog({ team: true }) }}><UsersRound size={17} />Add team from file</button>}
       <button type="button" className="button primary" disabled={!data} onClick={() => { setNotice(''); setDialog(view === 'roles' ? { role: null } : { person: null }) }}>
-        {view === 'roles' ? <><Plus size={17} />Create role</> : <><UserPlus size={17} />Add user</>}</button></div>
+        {view === 'roles' ? <><Plus size={17} />Create role</> : <><UserPlus size={17} />Add user</>}</button></div></div>
     <div className="people-tabs" role="group" aria-label="Section">
       <button type="button" aria-pressed={view === 'users'} onClick={() => go('people')}>Users <span>{users.length}</span></button>
       <button type="button" aria-pressed={view === 'roles'} onClick={() => go('people/roles')}>Roles <span>{roles.length}</span></button></div>
@@ -149,6 +151,7 @@ export function People({ user, tab, go, refreshTeam }) {
     </li>)}</ul> : <Empty title="No roles yet" text="Create a role, then give it to people." />}</section>}
     {dialog && 'person' in dialog && <UserForm person={dialog.person} roles={roles} clients={clients} user={user} close={() => setDialog(null)} saved={saved} />}
     {dialog && 'role' in dialog && <RoleForm role={dialog.role} count={dialog.role ? countFor(dialog.role) : 0} user={user} close={() => setDialog(null)} saved={saved} />}
+    {dialog?.team && <AddTeam users={users} roles={roles} allowed={allowed} close={() => setDialog(null)} refresh={() => Promise.all([load(), refreshTeam().catch(() => {})])} />}
     {removal && <RemoveRole role={removal} close={() => setDialog(null)} saved={saved} />}
   </>
 }
