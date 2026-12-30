@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { must } from './access.js'
 import { mountAuth } from './auth.js'
 import { mountClientBilling } from './client-billing.js'
+import { mountPolicies } from './policies.js'
 import { mountSocial } from './social.js'
 import { mountSocialFiles } from './social-files.js'
 import { mountClientPortal } from './client-portal.js'
@@ -69,6 +70,7 @@ mountClientPortal(app)
 mountClientBilling(app)
 mountSocial(app)
 mountSocialFiles(app)
+mountPolicies(app)
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }))
 const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))

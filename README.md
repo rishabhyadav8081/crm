@@ -121,6 +121,8 @@ Each platform app needs this redirect address: `https://<your CRM address>/api/s
 
 Set `SOCIAL_KEY` to a long random value to encrypt the keys with it. Without it, the CRM uses `DRIVE_CLIENT_SECRET`, or else `MONGODB_URI`. If that value changes, enter the app keys and connect the accounts again.
 
+The platforms also ask for public policy pages. The CRM serves them at `/privacy`, `/terms` and `/data-deletion`; the text is in `backend/src/policies.js`.
+
 Limits set by the platforms: YouTube keeps uploads private until Google has audited the app; LinkedIn company Pages need approval for the Community Management API; X charges for each post; Instagram accounts must be professional and linked to a Facebook Page.
 
 ### Access

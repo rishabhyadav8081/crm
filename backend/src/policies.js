@@ -1,0 +1,107 @@
+// Public pages that Meta, Google, LinkedIn and X ask for. They need no sign-in and no scripts.
+const updated = '30 December 2026'
+const email = 'hello@brandsinhouse.com'
+const mail = '<a href="mailto:' + email + '">' + email + '</a>'
+const address = 'Brands in House, Eldeco Corporate Chamber-2, 6th Floor, Vibhuti Khand, Lucknow 226010, India'
+const link = (url, text) => '<a href="' + url + '" rel="noopener noreferrer">' + text + '</a>'
+const list = items => '<ul>' + items.map(item => '<li>' + item + '</li>').join('') + '</ul>'
+
+const pages = {
+  privacy: { title: 'Privacy policy', body: `
+<p>Brands in House is a marketing agency in Lucknow, India. We use our own CRM to plan our clients’ work and to publish content on their social media accounts. This policy explains what the CRM collects, why, and what you can ask us to do with it.</p>
+<h2>Who uses the CRM</h2>
+<p>Our team and the clients we work for. It is not open to the public and it is not meant for children.</p>
+<h2>What we collect</h2>
+${list([
+  '<strong>User details:</strong> name, email address, username, role, and a protected form of the password.',
+  '<strong>Client and work details:</strong> contact and billing details, projects, tasks, invoices, and the files and descriptions prepared for publishing.',
+  '<strong>Connected social media accounts:</strong> the account’s name, username, ID, profile picture address and profile link, and the access key the platform gives us. We never receive or store your social media password.',
+  '<strong>Publishing records:</strong> what was posted, where and when, the link to the post, and any error the platform reported.'
+])}
+<p>We do not collect private messages, follower lists or friends’ information through these connections.</p>
+<h2>How we use it</h2>
+${list([
+  'To publish or schedule content that our team or the client has chosen, on the accounts connected for that client.',
+  'To show whether each post went out.',
+  'To manage projects, billing and client communication.',
+  'To keep the CRM secure and working.'
+])}
+<p>We do not sell this information. We do not use information from connected accounts for advertising, and we do not use it to train artificial intelligence models.</p>
+<h2>Connected platforms</h2>
+<p>You choose which accounts to connect on the platform’s own page.</p>
+${list([
+  '<strong>Facebook and Instagram:</strong> we use Meta’s services to list the Pages and professional accounts you select and to publish to them. ' + link('https://www.facebook.com/privacy/policy/', 'Meta Privacy Policy') + '.',
+  '<strong>YouTube:</strong> we use YouTube API Services to identify your channel and upload videos and covers. By connecting a channel you also agree to the ' + link('https://www.youtube.com/t/terms', 'YouTube Terms of Service') + ', and the ' + link('https://policies.google.com/privacy', 'Google Privacy Policy') + ' applies.',
+  '<strong>LinkedIn:</strong> we list the company Pages you manage and publish to them. ' + link('https://www.linkedin.com/legal/privacy-policy', 'LinkedIn Privacy Policy') + '.',
+  '<strong>X:</strong> we identify your profile and publish posts to it. ' + link('https://x.com/en/privacy', 'X Privacy Policy') + '.'
+])}
+<p>Our use of information received from Google APIs follows the ${link('https://developers.google.com/terms/api-services-user-data-policy', 'Google API Services User Data Policy')}, including the Limited Use requirements.</p>
+<h2>Who can receive it</h2>
+${list([
+  'The platforms you connect, when we publish your content there.',
+  'The companies that host our CRM, database and files, only so that they can provide those services.',
+  'Authorities, when the law requires it.'
+])}
+<p>These companies may process information outside India.</p>
+<h2>Cookies</h2>
+<p>The CRM uses one sign-in cookie that keeps you signed in. It does not use advertising or tracking cookies.</p>
+<h2>How we protect it</h2>
+<p>Connections to the CRM use HTTPS. Access keys for social media accounts are stored encrypted. Each person sees only what their role allows. No system is completely secure, so tell us at once if you think an account is at risk.</p>
+<h2>How long we keep it</h2>
+<p>We keep a connected account’s details and access key until it is disconnected or you ask us to delete them. We keep project records while we work with a client and billing records for as long as the law requires.</p>
+<h2>Your choices</h2>
+<p>You can ask to see, correct or delete your information, or withdraw your permission, by writing to ${mail}. You can also disconnect an account at any time. The steps are on our ${link('/data-deletion', 'data deletion page')}.</p>
+<h2>Changes</h2>
+<p>If this policy changes, we will update this page and its date.</p>
+<h2>Contact and complaints</h2>
+<p>${address}<br>${mail}</p>` },
+  terms: { title: 'Terms of service', body: `
+<p>These terms apply to everyone who uses the Brands in House CRM. By using it you accept them. If we have a separate signed agreement with you, that agreement comes first where the two differ.</p>
+<h2>Using the CRM</h2>
+${list([
+  'Only people invited by Brands in House may use it.',
+  'Keep your password private and tell us if someone else may know it.',
+  'Do not try to reach information that is not meant for you, disturb the service, or use it for anything unlawful.'
+])}
+<h2>Connecting social media accounts</h2>
+${list([
+  'Connect only accounts that you own or are allowed to manage.',
+  'By connecting an account you allow Brands in House to publish the content that our team or you have chosen for it.',
+  'You can end this permission at any time. See the ' + link('/data-deletion', 'data deletion page') + '.',
+  'Each platform’s own terms also apply, including the ' + link('https://www.youtube.com/t/terms', 'YouTube Terms of Service') + ' when a YouTube channel is connected.'
+])}
+<h2>Content</h2>
+<p>You keep the rights to content you give us. You allow us to store, prepare and publish it for the agreed work. Give us only content that you have the right to use.</p>
+<h2>Availability</h2>
+<p>Posting depends on services we do not control, such as social media platforms and hosting companies. A post may be late, refused or removed by a platform. We will try to fix problems, but we cannot promise that the service will never be interrupted.</p>
+<h2>Ending access</h2>
+<p>We may stop access that breaks these terms or puts the service at risk. You may stop using the CRM at any time.</p>
+<h2>Law</h2>
+<p>The laws of India apply to these terms.</p>
+<h2>Contact</h2>
+<p>${address}<br>${mail}</p>` },
+  'data-deletion': { title: 'Delete your data', body: `
+<p>You can remove the Brands in House CRM’s access to your social media accounts and ask us to delete your information.</p>
+<h2>Ask us to delete your data</h2>
+<ol><li>Write to ${mail} with the subject “Delete my data”.</li><li>Include your name, your business, and the username or link of each account. Never send a password.</li><li>We may ask you to confirm that the account is yours.</li><li>We will delete the connected account’s details and access key within 30 days and confirm by email.</li></ol>
+<p>We may keep records that the law requires, such as invoices. Posts already published stay on the platform until you delete them there.</p>
+<h2>Remove access yourself</h2>
+${list([
+  '<strong>Facebook and Instagram:</strong> in Facebook, open Settings &amp; privacy, then Settings, then Business integrations. Choose BIH Cliping and select Remove.',
+  '<strong>YouTube:</strong> open ' + link('https://myaccount.google.com/connections', 'your Google Account connections') + ', choose our app and remove its access.',
+  '<strong>LinkedIn:</strong> open Settings &amp; Privacy, then Data privacy, then Permitted services, and remove our app.',
+  '<strong>X:</strong> open Settings, then Security and account access, then Apps and sessions, then Connected apps, and remove our app.'
+])}
+<p>Removing access stops new posts. Write to us as well if you want the saved details deleted.</p>
+<h2>Contact</h2>
+<p>${address}<br>${mail}</p>` }
+}
+const style = `*{box-sizing:border-box}body{margin:0;background:#f8f6f2;color:#2a1a1c;font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}header,main,footer{max-width:760px;margin:0 auto;padding:0 22px}header{padding-top:32px}header img{display:block;width:190px;height:auto;border-radius:6px}main{padding-top:30px}h1{margin:0;font-size:clamp(2rem,6vw,2.7rem);line-height:1.15;letter-spacing:-.03em}h2{margin:34px 0 8px;font-size:1.22rem}.date{margin:8px 0 24px;color:#706260;font-size:.93rem}li+li{margin-top:7px}ul,ol{padding-left:23px}a{color:#a63d16;overflow-wrap:anywhere}footer{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:44px;padding-top:20px;padding-bottom:44px;border-top:1px solid #e5dbd4;font-size:.93rem}`
+const page = ({ title, body }) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | Brands in House</title><link rel="icon" href="/favicon.svg"><style>${style}</style></head><body><header><img src="/brands-in-house.webp" alt="Brands in House"></header><main><h1>${title}</h1><p class="date">Last updated ${updated}</p>${body}</main><footer>${Object.entries(pages).map(([path, entry]) => '<a href="/' + path + '">' + entry.title + '</a>').join('')}</footer></body></html>`
+
+export function mountPolicies(app) {
+  for (const [path, entry] of Object.entries(pages)) {
+    const html = page(entry)
+    app.get('/' + path, (_req, res) => { res.set('Cache-Control', 'public, max-age=300').type('html').send(html) })
+  }
+}
