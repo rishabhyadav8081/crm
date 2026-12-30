@@ -120,6 +120,16 @@ export async function freshToken({ platform, account, secret, app, save }) {
   return data.access_token
 }
 
+// The profile and newest posts, for the grid preview. Videos are shown by their cover.
+export async function instagramLook({ account, token, app }) {
+  const read = (path, values) => request(graph + path + '?' + new URLSearchParams({ ...values, access_token: token, appsecret_proof: metaProof(token, app.secret) }))
+  const [{ data: profile }, { data: posts }] = await Promise.all([
+    read(account.externalId, { fields: 'username,name,profile_picture_url,media_count,followers_count,follows_count' }),
+    read(account.externalId + '/media', { fields: 'id,media_type,media_url,thumbnail_url,timestamp,is_shared_to_feed', limit: '18' })])
+  return { handle: profile.username || account.handle, name: profile.name || account.name, picture: profile.profile_picture_url, posts: profile.media_count, followers: profile.followers_count, following: profile.follows_count,
+    media: (posts.data || []).filter(entry => entry.is_shared_to_feed !== false).map(entry => ({ id: entry.id, type: entry.media_type, at: entry.timestamp, image: entry.thumbnail_url || entry.media_url })) }
+}
+
 // ---- Posting. Each function can stop and continue: `progress` keeps finished steps, `wait` asks to be called again,
 // and `send` marks the one step that makes the post public, so it is never repeated without a person checking.
 const wait = seconds => ({ wait: seconds })
