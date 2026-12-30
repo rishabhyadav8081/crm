@@ -35,7 +35,7 @@ const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' 
 const reminderGap = 10 * 60_000
 const defaults = {
   company: { name: 'Brands in House', address: 'R-68 Nehru Enclave, Unnamed Road, Temple,\nGomti Nagar\nLucknow Uttar Pradesh 226010\nIndia',
-    gstin: '09ABFFB4779F1Z6', email: 'brandsinhouse3@gmail.com', website: 'https://www.brandsinhouse.com/' }, notes: ''
+    gstin: '09ABFFB4779F1Z6', email: 'hello@brandsinhouse.com', website: 'https://www.brandsinhouse.com/' }, notes: ''
 }
 const readSettings = async () => await BillingSettings.findOne({ key: 'main' }).lean() || defaults
 const saveSettings = (data, session) => BillingSettings.findOneAndUpdate({ key: 'main' }, { $set: data }, { new: true, upsert: true, session })

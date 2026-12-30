@@ -29,7 +29,7 @@ export function brandAccountsPdf(doc, heading, logo) {
     'R-68 Nehru Enclave, Unnamed Road, Temple, Gomti Nagar',
     'Lucknow, Uttar Pradesh 226010, India',
     'GSTIN 09ABFFB4779F1Z6',
-    'brandsinhouse3@gmail.com',
+    'hello@brandsinhouse.com',
     'www.brandsinhouse.com'
   ].join('\n'), 199, 53, { width: 310, lineGap: 1 })
   doc.font('Helvetica').fontSize(22).text(heading, margin + 6, 113, { width: width - 12, align: 'right' })
