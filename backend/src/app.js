@@ -8,6 +8,7 @@ import { mountAuth } from './auth.js'
 import { mountClientBilling } from './client-billing.js'
 import { mountPolicies } from './policies.js'
 import { mountSocial } from './social.js'
+import { mountInvites } from './social-invites.js'
 import { mountSocialFiles } from './social-files.js'
 import { mountClientPortal } from './client-portal.js'
 import { mountPeople } from './people.js'
@@ -58,6 +59,7 @@ app.get('/api/health', (_req, res) => {
   const connected = mongoose.connection.readyState === 1
   res.status(connected ? 200 : 503).json({ status: connected ? 'ok' : 'database-unavailable', databaseMode: app.locals.databaseMode, campaignAllocations: true, stageContributors: true, namedSubstages: true })
 })
+mountInvites(app)
 mountAuth(app)
 mountPeople(app)
 mountAlerts(app)

@@ -113,6 +113,7 @@ Content that is ready and belongs to one client can go out by itself on Instagra
 
 - **Social accounts** (admins and managers) lists the platforms, clients and connected accounts. Only admins can enter app keys. Keys and sign-ins are saved encrypted.
 - **Clients > a client > Social profiles** sets the link and the account to post from for each platform. The calendar always uses the current choice, also for posts that are already scheduled. An account can belong to one client only.
+- **Send a link** in a client's YouTube or Facebook profile creates a private link. The client signs in on Google's or Facebook's own page and the account is matched to them, without a CRM login. The Facebook link also connects the Page's Instagram account; a client who shares several Pages chooses one and the others are not saved. Clients without a role in the Meta app or its business portfolio can use the Facebook link only after Meta's App Review gives Advanced Access. YouTube links need the app keys of your own Google app. A link works once, for 7 days, and only the newest link works.
 - The server checks for due posts every 20 seconds, so it must be running at the posting time. A post more than three hours late is not sent; it shows as **Not posted**.
 - If a platform does not confirm a post, the CRM never sends it again by itself. It shows **Please check** and asks whether the post is there.
 - Pictures are turned into JPEG for the platforms. Shapes that Instagram does not accept get a blurred border; nothing is cropped.

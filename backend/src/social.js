@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { autoPlatforms, profileLink, providers } from '../../shared/social.js'
 import { administrator, management, must } from './access.js'
 import { records } from './db.js'
+import { createInvite, invitePlatforms } from './social-invites.js'
 import { appFor } from './social-posts.js'
 import { ClientSocial, SocialAccount, SocialApp, SocialImage, SocialSignIn } from './social-models.js'
 import { signIns, SocialError } from './social-platforms.js'
@@ -87,6 +88,14 @@ export function mountSocial(app) {
     for (const platform of autoPlatforms) await ClientSocial.updateMany({ ['profiles.' + platform + '.account']: account }, { $set: { ['profiles.' + platform + '.account']: '' } })
     await SocialAccount.deleteOne({ _id: account })
     res.json({ deleted: true })
+  })
+  app.post(path + '/clients/:id/invites', async (req, res) => {
+    const client = id.parse(req.params.id), { platform } = z.object({ platform: z.enum(Object.keys(invitePlatforms)) }).parse(req.body)
+    must(await records.clients.exists({ _id: client }), 404, 'Client not found.')
+    const settings = await appFor(invitePlatforms[platform])
+    // The Drive app cannot be used here: clients would only see an error from Google.
+    must(settings && !settings.shared, 409, 'An admin must add the ' + platform + ' app keys first.')
+    res.status(201).json(await createInvite({ client, platform, user: req.user.id }))
   })
   app.put(path + '/clients/:id', async (req, res) => {
     const client = id.parse(req.params.id), { profiles } = profilesInput.parse(req.body)

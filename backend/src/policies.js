@@ -44,7 +44,7 @@ ${list([
 ])}
 <p>These companies may process information outside India.</p>
 <h2>Cookies</h2>
-<p>The CRM uses one sign-in cookie that keeps you signed in. It does not use advertising or tracking cookies.</p>
+<p>The CRM uses one sign-in cookie that keeps you signed in. When you connect an account from a link we sent, another cookie protects that sign-in for up to 15 minutes. It does not use advertising or tracking cookies.</p>
 <h2>How we protect it</h2>
 <p>Connections to the CRM use HTTPS. Access keys for social media accounts are stored encrypted. Each person sees only what their role allows. No system is completely secure, so tell us at once if you think an account is at risk.</p>
 <h2>How long we keep it</h2>
@@ -96,12 +96,12 @@ ${list([
 <h2>Contact</h2>
 <p>${address}<br>${mail}</p>` }
 }
-const style = `*{box-sizing:border-box}body{margin:0;background:#f8f6f2;color:#2a1a1c;font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}header,main,footer{max-width:760px;margin:0 auto;padding:0 22px}header{padding-top:32px}header img{display:block;width:190px;height:auto;border-radius:6px}main{padding-top:30px}h1{margin:0;font-size:clamp(2rem,6vw,2.7rem);line-height:1.15;letter-spacing:-.03em}h2{margin:34px 0 8px;font-size:1.22rem}.date{margin:8px 0 24px;color:#706260;font-size:.93rem}li+li{margin-top:7px}ul,ol{padding-left:23px}a{color:#a63d16;overflow-wrap:anywhere}footer{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:44px;padding-top:20px;padding-bottom:44px;border-top:1px solid #e5dbd4;font-size:.93rem}`
-const page = ({ title, body }) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | Brands in House</title><link rel="icon" href="/favicon.svg"><style>${style}</style></head><body><header><img src="/brands-in-house.webp" alt="Brands in House"></header><main><h1>${title}</h1><p class="date">Last updated ${updated}</p>${body}</main><footer>${Object.entries(pages).map(([path, entry]) => '<a href="/' + path + '">' + entry.title + '</a>').join('')}</footer></body></html>`
+const style = `*{box-sizing:border-box}body{margin:0;background:#f8f6f2;color:#2a1a1c;font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}header,main,footer{max-width:760px;margin:0 auto;padding:0 22px}header{padding-top:32px}header img{display:block;width:190px;height:auto;border-radius:6px}main{padding-top:30px}h1{margin:0;font-size:clamp(2rem,6vw,2.7rem);line-height:1.15;letter-spacing:-.03em}h2{margin:34px 0 8px;font-size:1.22rem}.date{margin:8px 0 24px;color:#706260;font-size:.93rem}li+li{margin-top:7px}ul,ol{padding-left:23px}a{color:#a63d16;overflow-wrap:anywhere}.button{display:inline-block;padding:13px 24px;border-radius:10px;background:#a63d16;color:#fff;font-weight:650;text-decoration:none}.choice{display:grid;width:100%;margin:10px 0;padding:14px 18px;border:1px solid #dccfc7;border-radius:12px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer}.choice:hover{border-color:#a63d16}.choice span{color:#706260;font-size:.9rem}footer{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:44px;padding-top:20px;padding-bottom:44px;border-top:1px solid #e5dbd4;font-size:.93rem}`
+export const publicPage = ({ title, body, date }) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | Brands in House</title><link rel="icon" href="/favicon.svg"><style>${style}</style></head><body><header><img src="/brands-in-house.webp" alt="Brands in House"></header><main><h1>${title}</h1>${date ? '<p class="date">Last updated ' + date + '</p>' : ''}${body}</main><footer>${Object.entries(pages).map(([path, entry]) => '<a href="/' + path + '">' + entry.title + '</a>').join('')}</footer></body></html>`
 
 export function mountPolicies(app) {
   for (const [path, entry] of Object.entries(pages)) {
-    const html = page(entry)
+    const html = publicPage({ ...entry, date: updated })
     app.get('/' + path, (_req, res) => { res.set('Cache-Control', 'public, max-age=300').type('html').send(html) })
   }
 }

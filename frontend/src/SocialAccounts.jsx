@@ -1,11 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, KeyRound, Link2, Plug, Trash2 } from 'lucide-react'
+import { Check, Copy, KeyRound, Link2, MessageCircle, Plug, Send, Trash2 } from 'lucide-react'
 import { autoPlatforms, profileLink, providerOf, providers } from '../../shared/social.js'
 import { api, Badge, Dialog, Empty } from './ui.jsx'
 import './social.css'
 
 const nameOf = account => account.handle ? '@' + account.handle : account.name
 const connect = (provider, client) => { location.href = '/api/social/connect/' + provider + (client ? '?client=' + client : '') }
+
+// A private link for the client's own phone. They approve on Google's page and the channel is matched to them.
+function ClientLink({ client, platform }) {
+  const [link, setLink] = useState(null)
+  const [working, setWorking] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+  async function create() {
+    setWorking(true)
+    setError('')
+    setCopied(false)
+    try { setLink(await api('/social/clients/' + client._id + '/invites', 'POST', { platform })) } catch (problem) { setError(problem.message) } finally { setWorking(false) }
+  }
+  const facebook = platform === 'Facebook'
+  const message = link && 'Hello, please connect the ' + (facebook ? 'Facebook Page and Instagram account' : 'YouTube channel') + ' of ' + client.title + ' with Brands in House. Open this link and sign in with the ' + (facebook ? 'Facebook profile that has full control of the Page' : 'Google account that owns the channel') + ': ' + link.url
+  return <div className="sp-link"><button type="button" className="text-button" disabled={working} onClick={create}><Send size={14} />{working ? 'Creating link…' : link ? 'Create a new link' : facebook ? 'Send a link for Facebook and Instagram' : 'Send a link to the client'}</button>
+    {link && <><input readOnly aria-label={platform + ' link for ' + client.title} value={link.url} onFocus={event => event.target.select()} />
+      <div className="sp-link-actions"><button type="button" className="button secondary" onClick={() => navigator.clipboard.writeText(link.url).then(() => setCopied(true), () => setError('Copy the link by hand.'))}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy link'}</button>
+        <a className="button secondary" href={'https://wa.me/?text=' + encodeURIComponent(message)} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} />WhatsApp</a></div>
+      <small>Works once, for 7 days. Send it only to the owner{facebook ? ' of the Page' : ' of the channel'}. A new link stops the older one.</small></>}
+    {error && <p className="sp-error" role="alert">{error}</p>}</div>
+}
 
 // The five profiles of one client. The calendar always posts to the accounts chosen here.
 export function ClientProfiles({ client, close, saved }) {
@@ -36,7 +58,8 @@ export function ClientProfiles({ client, close, saved }) {
           <option value="">{options.length ? 'Not connected, post by hand' : 'No ' + platform + ' account is connected'}</option>
           {options.map(entry => <option key={entry._id} value={entry._id} disabled={Boolean(entry.client) && entry.client !== client._id}>{entry.name}{entry.handle && ' (@' + entry.handle + ')'}{entry.client && entry.client !== client._id ? ', used by ' + (data.clients.find(item => item._id === entry.client)?.title || 'another client') : ''}</option>)}</select></label>
         {account?.problem && <p className="sp-error">{account.problem}</p>}
-        <button type="button" className="text-button" disabled={!data.apps[provider].ready} onClick={() => connect(provider, client._id)}><Plug size={14} />{!data.apps[provider].ready ? 'An admin must set up ' + providers[provider].label + ' first' : account ? 'Connect again' : 'Connect a new account'}</button></li> })}</ul>}
+        <button type="button" className="text-button" disabled={!data.apps[provider].ready} onClick={() => connect(provider, client._id)}><Plug size={14} />{!data.apps[provider].ready ? 'An admin must set up ' + providers[provider].label + ' first' : account ? 'Connect again' : 'Connect a new account'}</button>
+        {['YouTube', 'Facebook'].includes(platform) && data.apps[provider].ready && !data.apps[provider].shared && <ClientLink client={client} platform={platform} />}</li> })}</ul>}
     {data && <p className="wide sp-hint">Save before connecting a new account, so your changes are kept.</p>}
     {error && <p className="error wide" role="alert">{error}</p>}
     <div className="dialog-actions wide"><button type="button" className="button secondary" disabled={working} onClick={close}>Cancel</button><button className="button primary" disabled={working || !data}>{working ? 'Saving…' : 'Save profiles'}</button></div>
@@ -45,7 +68,7 @@ export function ClientProfiles({ client, close, saved }) {
 
 const steps = {
   meta: ['Open your app in Meta for Developers. For BIH Cliping, open the app you already made.', 'In Facebook Login for Business > Settings, add the address below to Valid OAuth Redirect URIs.', 'Copy the App ID and App secret from App settings > Basic, and the configuration ID from Configurations.', 'Every Instagram account must be a professional account linked to its Facebook Page.'],
-  google: ['In Google Cloud, open the project that uploads your files to Drive and turn on YouTube Data API v3.', 'In your OAuth client, add the address below to Authorised redirect URIs.', 'The keys can stay empty to use the same Google app as Drive.', 'Until Google approves the app in its YouTube audit, uploaded videos stay private.'],
+  google: ['In Google Cloud, open your project and turn on YouTube Data API v3.', 'In Google Auth Platform > Clients, open your web client and add the address below to Authorised redirect URIs.', 'Copy its Client ID and secret. Leave both empty only if you want to use the Google app that uploads to Drive.', 'Until Google approves the app in its YouTube audit, uploaded videos stay private.'],
   linkedin: ['Create an app at developer.linkedin.com and link it to your company Page.', 'Under Products, request the Community Management API. LinkedIn reviews this.', 'Under Auth, add the address below as an authorised redirect URL, then copy the Client ID and secret.'],
   x: ['Create an app at console.x.com and add credits. X charges for every post.', 'Turn on OAuth 2.0 as a web app with read and write access, and add the address below as the callback.', 'Copy the OAuth 2.0 Client ID and Client Secret.']
 }

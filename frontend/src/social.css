@@ -56,6 +56,11 @@
 .sp-profile-head, .sp-profiles li > p, .sp-profiles li > button { grid-column: 1 / -1; }
 .sp-profile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sp-profiles li > button { justify-self: start; display: inline-flex; align-items: center; gap: 5px; text-align: left; }
+.sp-link { grid-column: 1 / -1; display: grid; gap: 9px; justify-items: start; }
+.sp-link .text-button { display: inline-flex; align-items: center; gap: 5px; }
+.sp-link small { font-size: .82rem; color: #706260; }
+.sp-link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sp-link-actions .button { text-decoration: none; }
 .sp-secret { -webkit-text-security: disc; }
 .sp-steps { display: grid; gap: 7px; margin: 0; padding-left: 20px; list-style: decimal; font-size: .9rem; }
 .sp-redirect { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; background: #faf5f1; }
