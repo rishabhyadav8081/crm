@@ -5,7 +5,8 @@ import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 const { Schema } = mongoose
 const timestamps = { timestamps: true }
 const userSchema = new Schema({
-  name: String, email: { type: String, unique: true }, password: { type: String, select: false },
+  // Someone without an email has their username in both fields. A username never contains @, so the two cannot be confused.
+  name: String, email: { type: String, unique: true }, username: { type: String, index: { unique: true, partialFilterExpression: { username: { $type: 'string' } } } }, password: { type: String, select: false },
   role: { type: String, enum: roles, default: 'staff' },
   specialty: String, jobRoles: [String], access: [{ type: String, enum: roles }], duties: [String], client: String, phone: String, bio: String, avatarVersion: String, avatar: { type: Buffer, select: false }, active: { type: Boolean, default: true }, deletedAt: Date
 }, timestamps)

@@ -88,7 +88,7 @@ async function createClient(title, user, session, phone = '') {
 // Email is an extra. The reminder is always saved in the client's portal first.
 async function emailReminder(invoice, message) {
   if (!smtp) return false
-  const people = await User.find({ client: { $in: await billedTogether(invoice.client) }, role: 'client', active: true, deletedAt: null }).select('email').lean()
+  const people = await User.find({ client: { $in: await billedTogether(invoice.client) }, role: 'client', active: true, deletedAt: null, email: /@/ }).select('email').lean()
   if (!people.length) return false
   try {
     await smtp.sendMail({ from: process.env.MAIL_FROM, to: people.map(person => person.email), subject: 'Payment reminder: bill ' + invoice.number.replace(/[\r\n]+/g, ' '),

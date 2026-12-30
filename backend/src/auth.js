@@ -23,7 +23,7 @@ export const credentials = z.object({
 })
 const publicPerson = ({ _id, name, specialty, duties, avatarVersion }) => ({ _id, name, specialty: specialtyLabel(specialty), duties, avatarVersion })
 export const safeUser = user => ({
-  ...publicPerson(user), email: user.email, role: user.role, active: user.active,
+  ...publicPerson(user), email: user.email?.includes('@') ? user.email : '', username: user.username, role: user.role, active: user.active,
   phone: user.phone, bio: user.bio, jobRoles: user.jobRoles, access: user.access, client: user.client
 })
 const id = z.string().regex(/^[a-f\d]{24}$/)
@@ -69,11 +69,11 @@ export function mountAuth(app) {
     await startSession(res, user, 201)
   })
   app.post('/api/login', authLimit, async (req, res) => {
-    const { email, password } = credentials.parse(req.body)
-    const user = await User.findOne({ email }).select('+password')
+    const { email: login, password } = z.object({ email: z.string().trim().toLowerCase().min(1).max(254), password: passwordInput }).parse(req.body)
+    const user = await User.findOne(login.includes('@') ? { email: login } : { username: login }).select('+password')
     const valid = await bcrypt.compare(password, user?.password ||
       '$2a$12$C6UzMDM.H6dfI/f/IKcEe.2Zwtv0fcjsYx1cujYZG/etYG0o4nP3K')
-    must(user && valid, 401, 'Email or password is incorrect.')
+    must(user && valid, 401, 'Username, email or password is incorrect.')
     must(user.active && !user.deletedAt, 403, 'This account no longer has workspace access.')
     await startSession(res, user)
   })

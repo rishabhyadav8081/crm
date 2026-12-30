@@ -29,19 +29,18 @@ function UserForm({ person, roles, clients, user, close, saved }) {
     setWorking(true)
     setError('')
     try {
-      await api('/people/users' + (person ? '/' + person._id : ''), person ? 'PATCH' : 'POST', person ? values : { ...values, email: form.email, password: form.password })
-      await saved(person ? values.name + ' was updated.' : values.name + ' was added. Share the email and password with them so they can sign in.')
+      await api('/people/users' + (person ? '/' + person._id : ''), person ? 'PATCH' : 'POST', person ? { ...values, ...(form.username ? { username: form.username } : {}), ...(form.password ? { password: form.password } : {}) } : { ...values, username: form.username, email: form.email, password: form.password })
+      await saved(person ? values.name + ' was updated.' : values.name + ' was added. Share the username and password with them so they can sign in.')
     } catch (problem) { setError(problem.message); setWorking(false) }
   }
-  return <Dialog title={person ? 'Edit user' : 'Add user'} context={person?.email} close={close} busy={working} className="team-member-dialog">
+  return <Dialog title={person ? 'Edit user' : 'Add user'} context={person && [person.username, person.email].filter(Boolean).join(' · ')} close={close} busy={working} className="team-member-dialog">
     <form className="form-grid" onSubmit={submit}>
       <label className="wide">Full name<input name="name" required minLength={2} maxLength={80} autoComplete="off" defaultValue={person?.name} /></label>
-      {!person && <>
-        <label className="wide">Email<input name="email" type="email" required maxLength={254} autoComplete="off" /></label>
-        <label className="wide">Password<span className="team-password-field"><input name="password" type={visible ? 'text' : 'password'} required minLength={8} maxLength={72} autoComplete="new-password" />
+      <label className="wide">Username<small>For signing in, e.g. their first name</small><input name="username" required={!person || Boolean(person.username)} minLength={3} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" title="Letters, numbers, dots and dashes" autoCapitalize="none" autoComplete="off" defaultValue={person?.username} /></label>
+      {!person && <label className="wide">Email<small>Optional</small><input name="email" type="email" maxLength={254} autoComplete="off" /></label>}
+      {(!person || user.role === 'admin') && <label className="wide">{person ? 'New password' : 'Password'}<span className="team-password-field"><input name="password" type={visible ? 'text' : 'password'} required={!person} minLength={8} maxLength={72} autoComplete="new-password" />
           <button type="button" className="icon-button" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(value => !value)}>{visible ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>
-          <small>At least 8 characters. They can change it from their profile.</small></label>
-      </>}
+          <small>{person ? 'Leave empty to keep the current one. A new password signs them out.' : 'At least 8 characters. They can change it from their profile.'}</small></label>}
       <fieldset className="wide people-choices"><legend>Roles</legend>{options.map(role => <label key={role._id}>
         <input type="checkbox" checked={picked.includes(role._id)} onChange={() => { toggle(role); setError('') }} />{role.name}</label>)}</fieldset>
       {person && !picked.length && <p className="wide">Current: {roleName(person)}, {accessLabel(person)} access. Choose roles to replace this.</p>}
@@ -111,7 +110,7 @@ export function People({ user, tab, go, refreshTeam }) {
   const countFor = role => users.filter(person => person.jobRoles?.includes(role._id)).length
   const search = query.trim().toLowerCase()
   const visible = users.filter(person => (!filter || (filter === 'none' ? person.role !== 'admin' && !person.jobRoles?.length : person.jobRoles?.includes(filter))) &&
-    [person.name, person.email, roleName(person)].some(value => value?.toLowerCase().includes(search)))
+    [person.name, person.email, person.username, roleName(person)].some(value => value?.toLowerCase().includes(search)))
   const unassigned = users.filter(person => person.role !== 'admin' && !person.jobRoles?.length).length
   const canEdit = person => person._id !== user._id && person.role !== 'admin' && accessOf(person).every(access => allowed.includes(access))
   const selection = useSelectDelete({ enabled: user.role === 'admin' && view === 'users', items: visible.filter(canEdit),
@@ -135,7 +134,7 @@ export function People({ user, tab, go, refreshTeam }) {
           {unassigned > 0 && <option value="none">No role chosen ({unassigned})</option>}</select>{selection.controls}</div>{selection.feedback}
       {visible.length ? <ul className="people-list">{visible.map(person => <li key={person._id}>
         <span className="people-avatar">{canEdit(person) && selection.checkbox(person)}<Avatar person={person} /></span>
-        <div className="people-info"><strong>{person.name}{person._id === user._id && ' (you)'}</strong><span>{person.email}</span></div>
+        <div className="people-info"><strong>{person.name}{person._id === user._id && ' (you)'}</strong><span>{[person.username, person.email].filter(Boolean).join(' · ')}</span></div>
         <div className="people-role"><strong className={person.role !== 'admin' && roleName(person) === adminDecidesSpecialty ? 'people-pending' : ''}>{roleName(person) === adminDecidesSpecialty ? 'No role yet' : roleName(person)}</strong>
           <span>{person.role === 'client' ? clients.find(client => client._id === person.client)?.title || 'No client chosen' : accessLabel(person) + ' access'}</span></div>
         <div className="people-status"><Badge status={person.active ? 'Active' : 'Suspended'} /></div>
@@ -151,7 +150,7 @@ export function People({ user, tab, go, refreshTeam }) {
     </li>)}</ul> : <Empty title="No roles yet" text="Create a role, then give it to people." />}</section>}
     {dialog && 'person' in dialog && <UserForm person={dialog.person} roles={roles} clients={clients} user={user} close={() => setDialog(null)} saved={saved} />}
     {dialog && 'role' in dialog && <RoleForm role={dialog.role} count={dialog.role ? countFor(dialog.role) : 0} user={user} close={() => setDialog(null)} saved={saved} />}
-    {dialog?.team && <AddTeam users={users} roles={roles} allowed={allowed} close={() => setDialog(null)} refresh={() => Promise.all([load(), refreshTeam().catch(() => {})])} />}
+    {dialog?.team && <AddTeam user={user} users={users} roles={roles} allowed={allowed} close={() => setDialog(null)} refresh={() => Promise.all([load(), refreshTeam().catch(() => {})])} />}
     {removal && <RemoveRole role={removal} close={() => setDialog(null)} saved={saved} />}
   </>
 }
