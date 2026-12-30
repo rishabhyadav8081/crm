@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { addDays, amountInWords, gstinPattern, invoiceTotals, nextInvoiceNumber, subjectFor } from './client-billing.js'
+import { addDays, amountInWords, gstinPattern, invoiceTotals, nextNumber, subjectFor } from './client-billing.js'
 
 const seller = '09AAAAA0000A1Z5'
 const item = (rate, quantity = 1) => ({ description: 'Retainer', hsn: '998361', quantity, rate })
@@ -20,8 +20,8 @@ test('A bill saved without GST details keeps its amount', () => {
   assert.equal(invoiceTotals({ title: 'Old bill', amount: 5000 }, seller).total, 5000)
 })
 test('Numbers, dates and words follow the invoice format', () => {
-  assert.equal(nextInvoiceNumber(['INV-000027', 'INV-000030', 'OLD-99']), 'INV-000031')
-  assert.equal(nextInvoiceNumber([]), 'INV-000001')
+  assert.equal(nextNumber(['INV-000027', 'INV-000030', 'OLD-99']), 'INV-000031')
+  assert.equal(nextNumber([]), 'INV-000001')
   assert.equal(addDays('2026-12-11', 30), '2027-01-10')
   assert.equal(subjectFor('previous', '2026-12-01'), 'Invoicing for the month of Nov 26')
   assert.equal(subjectFor('previous', '2027-01-31'), 'Invoicing for the month of Dec 26')

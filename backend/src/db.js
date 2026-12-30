@@ -80,7 +80,7 @@ const billingProfileSchema = new Schema({
 }, timestamps)
 export const BillingProfile = mongoose.model('BillingProfile', billingProfileSchema)
 // Our own details and the bank account printed on invoices. They are kept here because the code is public.
-export const BillingSettings = mongoose.model('BillingSettings', new Schema({ key: { type: String, unique: true }, company: companyFields, notes: String }, timestamps))
+export const BillingSettings = mongoose.model('BillingSettings', new Schema({ key: { type: String, unique: true }, company: companyFields, notes: String, quotationNotes: String }, timestamps))
 
 // Money a client owes us. Vendor bills are kept separately in records.bills. `date` is the due date in both.
 const clientInvoiceSchema = new Schema({
@@ -93,6 +93,14 @@ const clientInvoiceSchema = new Schema({
 }, timestamps)
 clientInvoiceSchema.index({ client: 1, date: -1 })
 export const ClientInvoice = mongoose.model('ClientInvoice', clientInvoiceSchema)
+
+// A price offered before the work is agreed. `client` is empty for someone new, and `invoice` is set once it becomes an invoice.
+const quotationSchema = new Schema({
+  client: String, number: { type: String, unique: true }, title: String, amount: Number, date: String, validUntil: String, phone: String,
+  status: { type: String, enum: ['Draft', 'Sent', 'Accepted', 'Declined'] }, invoice: String, seller: companyFields, billTo: partyFields, shipTo: Boolean,
+  placeOfSupply: String, subject: String, poNumber: String, items: itemFields, discount: Number, taxRate: Number, notes: String, owner: String
+}, timestamps)
+export const Quotation = mongoose.model('Quotation', quotationSchema)
 
 // Remembers which project a file was uploaded for, so a pasted link can never pass as one of our uploads.
 export const DriveUpload = mongoose.model('DriveUpload', new Schema({
@@ -125,7 +133,7 @@ export async function connect(uri) {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000
   })
-  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, BillingProfile, BillingSettings, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
+  await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, BillingProfile, BillingSettings, Quotation, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
   // Several people can now have Accounts, so remove the old one-person rule from existing databases.
   await User.collection.dropIndex('single_account_manager').catch(error => { if (error.codeName !== 'IndexNotFound') throw error })
   return mongoose.connection.name

@@ -24,9 +24,9 @@ export function BillingSettings() {
   const missing = clients.filter(client => !profiles.some(value => value.clients.includes(client._id)))
   const profile = profiles.find(value => value._id === dialog?.profile)
   const company = data?.settings.company
-  const facts = company ? [['Company name', company.name], ['GSTIN', company.gstin], ['Email', company.email], ['Website', company.website], ['Address', company.address], ['Bank details and notes', data.settings.notes]] : []
+  const facts = company ? [['Company name', company.name], ['GSTIN', company.gstin], ['Email', company.email], ['Website', company.website], ['Address', company.address], ['Bank details and notes', data.settings.notes], ['Quotation terms', data.settings.quotationNotes]] : []
   return <>
-    <div className="page-head"><div><h1>Billing settings</h1><p>Change what is printed on your bills. Bills already created stay as they were.</p></div></div>
+    <div className="page-head"><div><h1>Billing settings</h1><p>Change what is printed on your invoices and quotations. Ones already created stay as they were.</p></div></div>
     {error && <div className="error" role="alert">{error} <button type="button" className="text-button" onClick={load}>Retry</button></div>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
     {!data ? !error && <section className="panel"><div className="empty" role="status">Loading billing settings…</div></section> : <>
@@ -42,11 +42,11 @@ export function BillingSettings() {
           {missing.map(client => <li key={client._id}><button type="button" onClick={() => open({ profileForm: true, client })}><span className="cp-main"><strong>{client.title}</strong><small>No billing details yet</small></span>
             <span className="ci-add"><Plus size={15} aria-hidden="true" />Add details</span></button></li>)}</ul>
           : <Empty title="No clients yet" text="Add clients on the Clients page, or import your billing details." />}</section></>}
-    {dialog?.settings && <SettingsForm settings={data.settings} close={close} save={values => send('PUT', '/settings', values, 'Organisation details saved. New bills will use them.')} />}
+    {dialog?.settings && <SettingsForm settings={data.settings} close={close} save={values => send('PUT', '/settings', values, 'Organisation details saved. New invoices will use them.')} />}
     {dialog?.profileForm && (!dialog.profile || profile) && <ProfileForm profile={profile} client={dialog.client} data={data} close={close}
-      save={values => profile ? send('PATCH', '/profiles/' + profile._id, { ...values, version: profile.updatedAt }, 'Client billing updated. New bills will use it.') : send('POST', '/profiles', values, 'Client billing saved.')}
-      remove={profile && (() => send('DELETE', '/profiles/' + profile._id, { version: profile.updatedAt }, 'Client billing deleted. Bills already created are kept.'))} />}
+      save={values => profile ? send('PATCH', '/profiles/' + profile._id, { ...values, version: profile.updatedAt }, 'Client billing updated. New invoices will use it.') : send('POST', '/profiles', values, 'Client billing saved.')}
+      remove={profile && (() => send('DELETE', '/profiles/' + profile._id, { version: profile.updatedAt }, 'Client billing deleted. Invoices already created are kept.'))} />}
     {dialog?.importing && <ImportDialog clients={clients} close={close}
-      save={async values => { const result = await api('/client-billing/import', 'POST', values); await finish('Imported ' + result.invoices + ' bills and billing details for ' + result.profiles + ' companies.' + (result.skipped ? ' ' + result.skipped + ' already existed and were left as they are.' : '')) }} />}
+      save={async values => { const result = await api('/client-billing/import', 'POST', values); await finish('Imported ' + result.invoices + ' invoices and billing details for ' + result.profiles + ' companies.' + (result.skipped ? ' ' + result.skipped + ' already existed and were left as they are.' : '')) }} />}
   </>
 }

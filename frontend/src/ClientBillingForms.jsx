@@ -1,18 +1,24 @@
 import React, { useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { addDays, daysBetween, gstRates, gstStates, invoiceItems, invoiceTotals, nextInvoiceNumber, paymentTerms, stateCodes, subjectFor, subjects, termsLabel } from '../../shared/client-billing.js'
+import { addDays, daysBetween, gstRates, gstStates, invoiceItems, invoiceTotals, nextNumber, paymentTerms, stateCodes, subjectFor, subjects, termsLabel } from '../../shared/client-billing.js'
 import { amount, Dialog, formatDate, formatMonth, MoneyInput, today } from './ui.jsx'
 
+// Indian mobile numbers are often saved without a country code.
+export function whatsappLink(phone, message) {
+  const digits = (phone || '').replace(/\D/g, '').replace(/^0+/, '')
+  if (digits.length < 10) return ''
+  return 'https://wa.me/' + (digits.length === 10 ? '91' + digits : digits) + '?text=' + encodeURIComponent(message)
+}
 const defaultHsn = '998361'
 let keys = 0
-const line = (item = { description: '', hsn: defaultHsn, quantity: 1, rate: 0 }) => ({ description: item.description, hsn: item.hsn || '', quantity: item.quantity, rate: item.rate, key: ++keys })
-const blank = { billTo: { name: '', address: '', gstin: '' }, shipTo: false, placeOfSupply: '09', poNumber: '', discount: 0, taxRate: 18 }
-const billingFields = value => ({ billTo: value.billTo, shipTo: value.shipTo, placeOfSupply: value.placeOfSupply, poNumber: value.poNumber, discount: value.discount || 0, taxRate: value.taxRate,
+export const line = (item = { description: '', hsn: defaultHsn, quantity: 1, rate: 0 }) => ({ description: item.description, hsn: item.hsn || '', quantity: item.quantity, rate: item.rate, key: ++keys })
+export const blank = { billTo: { name: '', address: '', gstin: '' }, shipTo: false, placeOfSupply: '09', poNumber: '', discount: 0, taxRate: 18 }
+export const billingFields = value => ({ billTo: value.billTo, shipTo: value.shipTo, placeOfSupply: value.placeOfSupply, poNumber: value.poNumber, discount: value.discount || 0, taxRate: value.taxRate,
   items: value.items.map(({ description, hsn, quantity, rate }) => ({ description, hsn, quantity: Number(quantity), rate })) })
-const fromSource = source => ({ billTo: { ...blank.billTo, ...source.billTo }, shipTo: Boolean(source.shipTo), placeOfSupply: source.placeOfSupply || '', poNumber: source.poNumber || '',
+export const fromSource = source => ({ billTo: { ...blank.billTo, ...source.billTo }, shipTo: Boolean(source.shipTo), placeOfSupply: source.placeOfSupply || '', poNumber: source.poNumber || '',
   discount: source.discount || 0, taxRate: source.taxRate || 0, items: invoiceItems(source).map(line) })
 
-function useSaving(action) {
+export function useSaving(action) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   async function run(...values) {
@@ -22,29 +28,29 @@ function useSaving(action) {
   }
   return { working, error, setError, run }
 }
-function Actions({ working, close, label, children }) {
+export function Actions({ working, close, label, children }) {
   return <div className="dialog-actions wide">{children}<button type="button" className="button secondary" disabled={working} onClick={close}>Cancel</button><button className="button primary" disabled={working}>{working ? 'Saving…' : label}</button></div>
 }
 
 // The parts an invoice and a client's monthly billing have in common.
-function BillingFields({ value, set, seller, children }) {
+export function BillingFields({ value, set, seller, quotation = false, children }) {
   const party = (key, text) => set({ billTo: { ...value.billTo, [key]: text } })
   const change = (key, values) => set({ items: value.items.map(item => item.key === key ? { ...item, ...values } : item) })
   const totals = invoiceTotals({ ...value, items: value.items.map(item => ({ ...item, quantity: Number(item.quantity) || 0 })) }, seller.gstin)
   return <>
-    <h3 className="wide ci-heading">Bill to</h3>
-    <label className="wide">Company name on the bill<input required minLength={2} maxLength={160} value={value.billTo.name} onChange={event => party('name', event.target.value)} /></label>
+    <h3 className="wide ci-heading">{quotation ? 'Quotation for' : 'Bill to'}</h3>
+    <label className="wide">{quotation ? 'Company or person' : 'Company name on the invoice'}<input required minLength={2} maxLength={160} value={value.billTo.name} onChange={event => party('name', event.target.value)} /></label>
     <label className="wide">Address<textarea rows={5} maxLength={500} value={value.billTo.address} onChange={event => party('address', event.target.value)} /></label>
     <label>GSTIN<input maxLength={15} value={value.billTo.gstin} onChange={event => {
       const gstin = event.target.value.toUpperCase().trim()
       set({ billTo: { ...value.billTo, gstin }, ...(gstStates[gstin.slice(0, 2)] ? { placeOfSupply: gstin.slice(0, 2) } : {}) })
     }} /></label>
     <label>Place of supply<select value={value.placeOfSupply} onChange={event => set({ placeOfSupply: event.target.value })}><option value="">Not shown</option>{stateCodes.map(code => <option key={code} value={code}>{gstStates[code]} ({code})</option>)}</select></label>
-    <label className="wide ci-check"><input type="checkbox" checked={value.shipTo} onChange={event => set({ shipTo: event.target.checked })} />Also print this address under Ship To</label>
+    {!quotation && <label className="wide ci-check"><input type="checkbox" checked={value.shipTo} onChange={event => set({ shipTo: event.target.checked })} />Also print this address under Ship To</label>}
     {children}
     <h3 className="wide ci-heading">Items</h3>
     <div className="wide ci-items">{value.items.map((item, index) => <fieldset key={item.key}><legend className="sr-only">Item {index + 1}</legend>
-      <label className="ci-description">Description<input required maxLength={300} value={item.description} onChange={event => change(item.key, { description: event.target.value })} /></label>
+      <label className="ci-description">Description<textarea required rows={quotation ? 3 : 2} maxLength={1000} value={item.description} onChange={event => change(item.key, { description: event.target.value })} /></label>
       <label>HSN/SAC<input inputMode="numeric" pattern="\d{0,8}" title="Up to 8 digits" value={item.hsn} onChange={event => change(item.key, { hsn: event.target.value })} /></label>
       <label>Qty<input type="number" required min="0.01" max="100000" step="0.01" value={item.quantity} onChange={event => change(item.key, { quantity: event.target.value })} /></label>
       <label>Rate (₹)<MoneyInput name={'rate-' + item.key} value={item.rate || undefined} onAmountChange={rate => change(item.key, { rate: rate || 0 })} /></label>
@@ -59,40 +65,44 @@ function BillingFields({ value, set, seller, children }) {
   </>
 }
 
-export function InvoiceForm({ invoice, data, close, save }) {
+// Opens empty, with a saved invoice, or with what was quoted.
+export function InvoiceForm({ invoice, quotation, data, close, save }) {
   const { settings, clients, profiles } = data
   const locked = invoice && (invoice.payments.length > 0 || invoice.reminders.length > 0)
   const [version, setVersion] = useState(0)
   const [value, setValue] = useState(() => invoice ? { ...fromSource(invoice), client: invoice.client, number: invoice.number, invoiceDate: invoice.invoiceDate, date: invoice.date, subject: invoice.subject || '', notes: invoice.notes || '' }
+    : quotation ? { ...fromSource(quotation), client: clients.some(client => client._id === quotation.client) ? quotation.client : 'new', newClient: quotation.billTo.name, number: data.nextNumber, invoiceDate: today(),
+      date: addDays(today(), profiles.find(item => item.clients.includes(quotation.client))?.termsDays ?? 0), subject: quotation.subject || '', notes: settings.notes }
     : { ...blank, items: [line()], client: '', number: data.nextNumber, invoiceDate: today(), date: today(), subject: '', notes: settings.notes })
   const set = values => setValue(current => ({ ...current, ...values }))
   const { working, error, run } = useSaving(save)
   function choose(client) {
     const profile = profiles.find(item => item.clients.includes(client))
-    if (invoice) return set({ client })
+    if (invoice || quotation) return set({ client })
     if (profile) set({ client, ...fromSource(profile), date: addDays(value.invoiceDate, profile.termsDays), subject: subjectFor(profile.subject, value.invoiceDate) })
     else set({ client, ...blank, billTo: { ...blank.billTo, name: clients.find(item => item._id === client)?.title || '' }, items: [line()], subject: '' })
     // Amount boxes keep their own text, so they are drawn again for the new client.
     setVersion(current => current + 1)
   }
   const days = value.date && value.invoiceDate ? daysBetween(value.invoiceDate, value.date) : -1
-  return <Dialog title={invoice ? 'Edit bill' : 'New bill'} close={close} busy={working} className="ci-form"><form className="form-grid" onSubmit={event => {
+  return <Dialog title={invoice ? 'Edit invoice' : quotation ? 'Create invoice' : 'New invoice'} context={quotation && 'From quotation ' + quotation.number} close={close} busy={working} className="ci-form"><form className="form-grid" onSubmit={event => {
     event.preventDefault()
     const { client, number, invoiceDate, date, subject, notes } = value
-    void run({ ...billingFields(value), client, number, invoiceDate, date, subject, notes })
+    void run({ ...billingFields(value), ...(client === 'new' ? { newClient: value.newClient } : { client }), number, invoiceDate, date, subject, notes })
   }}>
-    <label className="wide">Client<select required disabled={locked} value={value.client} onChange={event => choose(event.target.value)}><option value="">Select client</option>{clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>
-    <label>Bill number<input required maxLength={60} value={value.number} onChange={event => set({ number: event.target.value })} /></label>
-    <label>Bill date<input type="date" required value={value.invoiceDate} onChange={event => { const next = event.target.value; set({ invoiceDate: next, ...(next && days >= 0 ? { date: addDays(next, days) } : {}) }) }} /></label>
+    <label className="wide">Client<select required disabled={locked} value={value.client} onChange={event => choose(event.target.value)}><option value="">Select client</option>{quotation && <option value="new">Add as a new client</option>}{clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>
+    {value.client === 'new' && <label className="wide">New client’s name in the CRM<input required minLength={2} maxLength={160} value={value.newClient} onChange={event => set({ newClient: event.target.value })} /></label>}
+    <label>Invoice number<input required maxLength={60} value={value.number} onChange={event => set({ number: event.target.value })} /></label>
+    <label>Invoice date<input type="date" required value={value.invoiceDate} onChange={event => { const next = event.target.value; set({ invoiceDate: next, ...(next && days >= 0 ? { date: addDays(next, days) } : {}) }) }} /></label>
     <label>Terms<select value={paymentTerms.includes(days) ? days : ''} onChange={event => event.target.value !== '' && value.invoiceDate && set({ date: addDays(value.invoiceDate, Number(event.target.value)) })}>
       {!paymentTerms.includes(days) && <option value="">Custom</option>}{paymentTerms.map(term => <option key={term} value={term}>{termsLabel(term)}</option>)}</select></label>
     <label>Due date<input type="date" required min={value.invoiceDate} value={value.date} onChange={event => set({ date: event.target.value })} /></label>
     <BillingFields key={version} value={value} set={set} seller={invoice?.seller?.name ? invoice.seller : settings.company}>
       <label>Subject<input maxLength={200} value={value.subject} onChange={event => set({ subject: event.target.value })} /></label>
       <label>P.O. number<input maxLength={60} value={value.poNumber} onChange={event => set({ poNumber: event.target.value })} /></label></BillingFields>
-    <label className="wide">Notes on the bill<textarea rows={5} maxLength={2000} value={value.notes} onChange={event => set({ notes: event.target.value })} /></label>
+    <label className="wide">Notes on the invoice<textarea rows={5} maxLength={2000} value={value.notes} onChange={event => set({ notes: event.target.value })} /></label>
     {error && <p className="error wide" role="alert">{error}</p>}
-    <Actions working={working} close={close} label={invoice ? 'Save changes' : 'Save bill'} />
+    <Actions working={working} close={close} label={invoice ? 'Save changes' : quotation ? 'Create invoice' : 'Save invoice'} />
   </form></Dialog>
 }
 
@@ -109,14 +119,14 @@ export function ProfileForm({ profile, client, data, close, save, remove }) {
     const { clients, termsDays, subject, monthly } = value
     void run(() => save({ ...billingFields(value), clients, termsDays, subject, monthly }))
   }}>
-    <fieldset className="wide ci-clients"><legend>Clients on this bill</legend><p>Select more than one when they are billed together. Each of them can then see the bill.</p>
+    <fieldset className="wide ci-clients"><legend>Clients on this invoice</legend><p>Select more than one when they are billed together. Each of them can then see the invoice.</p>
       <div>{data.clients.filter(client => !used.includes(client._id)).map(client => <label key={client._id}><input type="checkbox" checked={value.clients.includes(client._id)}
         onChange={event => set({ clients: event.target.checked ? [...value.clients, client._id] : value.clients.filter(id => id !== client._id) })} />{client.title}</label>)}</div></fieldset>
-    <label className="wide ci-check"><input type="checkbox" checked={value.monthly} onChange={event => set({ monthly: event.target.checked })} />Include in monthly bills</label>
+    <label className="wide ci-check"><input type="checkbox" checked={value.monthly} onChange={event => set({ monthly: event.target.checked })} />Include in monthly invoices</label>
     <BillingFields value={value} set={set} seller={data.settings.company}>
       <label>Terms<select value={value.termsDays} onChange={event => set({ termsDays: Number(event.target.value) })}>{[...new Set([...paymentTerms, value.termsDays])].map(term => <option key={term} value={term}>{termsLabel(term)}</option>)}</select></label>
       <label>P.O. number<input maxLength={60} value={value.poNumber} onChange={event => set({ poNumber: event.target.value })} /></label>
-      <label className="wide">Subject on monthly bills<select value={value.subject} onChange={event => set({ subject: event.target.value })}>{Object.entries(subjects).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label></BillingFields>
+      <label className="wide">Subject on monthly invoices<select value={value.subject} onChange={event => set({ subject: event.target.value })}>{Object.entries(subjects).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label></BillingFields>
     {error && <p className="error wide" role="alert">{error}</p>}
     <Actions working={working} close={close} label="Save details">{remove && <button type="button" className="button secondary ci-remove" disabled={working} onClick={() => removing ? void run(remove) : setRemoving(true)}><Trash2 size={15} />{removing ? 'Confirm delete' : 'Delete'}</button>}</Actions>
   </form></Dialog>
@@ -127,15 +137,16 @@ export function SettingsForm({ settings, close, save }) {
   const { company } = settings
   return <Dialog title="Organisation details" close={close} busy={working} className="cp-form"><form className="form-grid" onSubmit={event => {
     event.preventDefault()
-    const { notes, ...values } = Object.fromEntries(new FormData(event.currentTarget))
-    void run({ company: values, notes })
+    const { notes, quotationNotes, ...values } = Object.fromEntries(new FormData(event.currentTarget))
+    void run({ company: values, notes, quotationNotes })
   }}>
     <label className="wide">Company name<input name="name" required maxLength={160} defaultValue={company.name} /></label>
     <label className="wide">Address<textarea name="address" rows={4} maxLength={500} defaultValue={company.address} /></label>
     <label className="wide">GSTIN<input name="gstin" maxLength={15} defaultValue={company.gstin} /></label>
     <label>Email<input name="email" type="email" maxLength={160} defaultValue={company.email} /></label>
     <label>Website<input name="website" maxLength={160} defaultValue={company.website} /></label>
-    <label className="wide">Notes and bank details on every bill<textarea name="notes" rows={6} maxLength={2000} defaultValue={settings.notes} placeholder="Bank name, account number and IFSC code" /></label>
+    <label className="wide">Notes and bank details on every invoice<textarea name="notes" rows={6} maxLength={2000} defaultValue={settings.notes} placeholder="Bank name, account number and IFSC code" /></label>
+    <label className="wide">Terms and notes on every quotation<textarea name="quotationNotes" rows={4} maxLength={2000} defaultValue={settings.quotationNotes} placeholder="Advance payment, delivery time, revisions" /></label>
     {error && <p className="error wide" role="alert">{error}</p>}
     <Actions working={working} close={close} label="Save details" />
   </form></Dialog>
@@ -151,24 +162,24 @@ export function MonthlyDialog({ data, nameOf, close, save, addDetails }) {
   const chosen = invoiceDate ? monthly.filter(profile => !billed(profile) && !skipped.includes(profile._id)) : []
   const numbers = data.invoices.map(invoice => invoice.number)
   const numberOf = {}
-  for (const profile of chosen) { numberOf[profile._id] = nextInvoiceNumber(numbers); numbers.push(numberOf[profile._id]) }
+  for (const profile of chosen) { numberOf[profile._id] = nextNumber(numbers); numbers.push(numberOf[profile._id]) }
   const totalOf = profile => invoiceTotals(profile, data.settings.company.gstin).total
-  if (!monthly.length) return <Dialog title="Create monthly bills" close={close} className="cp-form"><div className="detail-body cp-detail"><p>Add the billing details of your monthly clients first.</p>
+  if (!monthly.length) return <Dialog title="Create monthly invoices" close={close} className="cp-form"><div className="detail-body cp-detail"><p>Add the billing details of your monthly clients first.</p>
     <div className="dialog-actions"><button type="button" className="button primary" onClick={addDetails}>Open billing settings</button></div></div></Dialog>
-  return <Dialog title="Create monthly bills" close={close} busy={working} className="cp-form"><form className="form-grid" onSubmit={event => {
+  return <Dialog title="Create monthly invoices" close={close} busy={working} className="cp-form"><form className="form-grid" onSubmit={event => {
     event.preventDefault()
-    if (!chosen.length) return setError('Select at least one client to bill.')
+    if (!chosen.length) return setError('Select at least one client to invoice.')
     void run({ invoiceDate, profiles: chosen.map(profile => profile._id) })
   }}>
-    <label className="wide">Bill date<input type="date" required value={invoiceDate} onChange={event => { setInvoiceDate(event.target.value); setError('') }} /></label>
+    <label className="wide">Invoice date<input type="date" required value={invoiceDate} onChange={event => { setInvoiceDate(event.target.value); setError('') }} /></label>
     <ul className="wide ci-monthly">{monthly.map(profile => { const existing = invoiceDate && billed(profile); return <li key={profile._id}><label><input type="checkbox" disabled={Boolean(existing)} checked={chosen.includes(profile)}
       onChange={event => setSkipped(current => event.target.checked ? current.filter(id => id !== profile._id) : [...current, profile._id])} />
       <span className="cp-main"><strong>{profile.clients.map(nameOf).join(', ')}</strong><small>{existing ? existing.number + ' already created for ' + formatMonth(month) : chosen.includes(profile) ? numberOf[profile._id] + ' · due ' + formatDate(addDays(invoiceDate, profile.termsDays)) : 'Not included'}</small></span>
       <strong>{amount(totalOf(profile))}</strong></label></li> })}</ul>
-    <p className="wide ci-monthly-total"><span>{chosen.length} {chosen.length === 1 ? 'bill' : 'bills'}</span><strong>{amount(chosen.reduce((sum, profile) => sum + totalOf(profile), 0))}</strong></p>
-    <p className="wide">Clients with a login see their bill as soon as it is created. No reminder is sent.</p>
+    <p className="wide ci-monthly-total"><span>{chosen.length} {chosen.length === 1 ? 'invoice' : 'invoices'}</span><strong>{amount(chosen.reduce((sum, profile) => sum + totalOf(profile), 0))}</strong></p>
+    <p className="wide">Clients with a login see their invoice as soon as it is created. No reminder is sent.</p>
     {error && <p className="error wide" role="alert">{error}</p>}
-    <Actions working={working} close={close} label={chosen.length === 1 ? 'Create bill' : 'Create bills'} />
+    <Actions working={working} close={close} label={chosen.length === 1 ? 'Create invoice' : 'Create invoices'} />
   </form></Dialog>
 }
 

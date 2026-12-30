@@ -11,10 +11,14 @@ const line = '#9e9e9e', ink = '#000000', soft = '#333333', shade = '#f2f3f4'
 const money = value => 'Rs.' + number(value)
 
 export function streamClientInvoice(response, invoice, client, defaults) {
-  const seller = invoice.seller?.name ? invoice.seller : defaults
+  render(response, invoice, client, invoice.seller?.name ? invoice.seller : defaults, false)
+}
+export const streamQuotation = (response, quotation) => render(response, quotation, null, quotation.seller, true)
+
+function render(response, invoice, client, seller, quotation) {
   const billTo = invoice.billTo?.name ? invoice.billTo : { name: client?.title || 'Client', address: '', gstin: '' }
   const totals = invoiceTotals(invoice, seller.gstin)
-  const heading = totals.rate ? 'TAX INVOICE' : 'INVOICE'
+  const heading = quotation ? 'QUOTATION' : totals.rate ? 'TAX INVOICE' : 'INVOICE'
   const doc = new PDFDocument({ size: 'A4', margins: { top: 0, right: 0, bottom: 0, left: 0 }, bufferPages: true,
     info: { Title: invoice.number, Author: seller.name, Subject: heading } })
   response.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="' + invoice.number.replace(/[^\w.-]+/g, '-') + '.pdf"', 'Cache-Control': 'private, no-store' })
@@ -39,8 +43,7 @@ export function streamClientInvoice(response, invoice, client, defaults) {
   let y = Math.max(170, sellerEnd + 8)
 
   stroke(left, y, right, y)
-  const days = daysBetween(invoice.invoiceDate, invoice.date)
-  const facts = [['Invoice No.', invoice.number], ['Invoice Date', date(invoice.invoiceDate)], ['Terms', termsLabel(days)], ['Due Date', date(invoice.date)],
+  const facts = quotation ? [['Quotation No.', invoice.number], ['Quotation Date', date(invoice.date)], ['Valid Until', date(invoice.validUntil)]] : [['Invoice No.', invoice.number], ['Invoice Date', date(invoice.invoiceDate)], ['Terms', termsLabel(daysBetween(invoice.invoiceDate, invoice.date))], ['Due Date', date(invoice.date)],
     ...(invoice.poNumber ? [['P.O.#', invoice.poNumber]] : [])]
   facts.forEach(([label, value], index) => {
     text(label, left + 4, y + 2.5 + index * 11, 120, { color: soft })
@@ -56,7 +59,7 @@ export function streamClientInvoice(response, invoice, client, defaults) {
 
   fill(left, y, right - left, 12)
   stroke(left, y, right, y); stroke(left, y + 12, right, y + 12)
-  text('Bill To', left + 4, y + 1.5, 200, { font: 'bold' })
+  text(quotation ? 'Quotation For' : 'Bill To', left + 4, y + 1.5, 200, { font: 'bold' })
   if (invoice.shipTo) text('Ship To', middle + 4, y + 1.5, 200, { font: 'bold' })
   const address = [billTo.address, billTo.gstin && 'GSTIN ' + billTo.gstin].filter(Boolean).join('\n')
   const half = invoice.shipTo ? middle - left - 10 : right - left - 10
@@ -122,10 +125,10 @@ export function streamClientInvoice(response, invoice, client, defaults) {
     stroke(left, y, right, y)
   })
 
-  const paid = billPaid(invoice)
+  const paid = quotation ? 0 : billPaid(invoice)
   const rows = [['Sub Total', number(totals.subTotal)], ...(totals.discount ? [['Discount', '(-) ' + number(totals.discount)]] : []),
-    ...taxes.map(([label, key, rate]) => [label + rate + ' (' + rate + '%)', number(totals[key])]), ['Total', money(invoice.amount), 'bold'],
-    ...(paid ? [['Payment Made', '(-) ' + number(paid)]] : []), ['Balance Due', money(billBalance(invoice)), 'bold', 9]]
+    ...taxes.map(([label, key, rate]) => [label + rate + ' (' + rate + '%)', number(totals[key])]), ['Total', money(invoice.amount), 'bold', quotation ? 9 : 8],
+    ...(paid ? [['Payment Made', '(-) ' + number(paid)]] : []), ...(quotation ? [] : [['Balance Due', money(billBalance(invoice)), 'bold', 9]])]
   const notes = invoice.notes || ''
   const words = amountInWords(invoice.amount)
   const leftHeight = 28 + heightOf(words, 285, { font: 'strong' }) + (notes ? heightOf(notes, 285, { gap: .3 }) + 24 : 0)
@@ -133,7 +136,7 @@ export function streamClientInvoice(response, invoice, client, defaults) {
   if (y + Math.max(leftHeight, rightHeight) > bottom) y = newPage()
   let leftEnd = text('Total In Words', left + 6, y + 12, 285, { color: soft })
   leftEnd = text(words, left + 6, leftEnd, 285, { font: 'strong' })
-  if (notes) { leftEnd = text('Notes', left + 6, leftEnd + 11, 285, { color: soft }); text(notes, left + 6, leftEnd, 285, { gap: .3 }) }
+  if (notes) { leftEnd = text(quotation ? 'Terms and Notes' : 'Notes', left + 6, leftEnd + 11, 285, { color: soft }); text(notes, left + 6, leftEnd, 285, { gap: .3 }) }
   let row = y + 3.5
   for (const [label, value, font = 'body', size = 8] of rows) {
     text(label, totalsLeft, row, 131, { font, size, align: 'right' })

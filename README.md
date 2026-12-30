@@ -43,15 +43,21 @@ Create the login in **Users & roles** with the Client role and choose the client
 - **Tasks**: they ask for work. It shows under **Tasks** for managers and admins, who approve it with a deadline and people, or decline it with a reply. Approving creates a normal task. The client sees its progress, never the people, comments or internal instructions.
 - **Bills**: their bills, payments, reminders and a PDF of each bill.
 
-Admins and people with Accounts access manage **Accounts > Client bills**, where they record payments and send reminders. A reminder always shows in the portal. It is also emailed when `SMTP_URL` and `MAIL_FROM` are set. **Open in WhatsApp** prepares a message when the client has a phone number saved. **Vendor bills** are separate: they are what the business owes.
+Admins and people with Accounts access manage **Accounts > Invoices & quotations**, where they record payments and send reminders. A reminder always shows in the portal. It is also emailed when `SMTP_URL` and `MAIL_FROM` are set. **Open in WhatsApp** prepares a message when the client has a phone number saved. **Vendor bills** are separate: they are what the business owes.
 
-### Client bills and GST invoices
+### Quotations
+
+Open **Accounts > Invoices & quotations > Quotations** to send a price before work is agreed, to a client or to someone new. Quotations have their own numbers (QT-000001), a last valid day and a status: Draft, Sent, Accepted or Declined. An unanswered one shows as Expired after its last valid day.
+
+**Create invoice** opens the quoted details as an invoice, where everything can still be changed. Someone new is added as a client at that point. A quotation becomes an invoice only once, and deleting that invoice makes the quotation available again. Quotations are never shown in the client portal.
+
+### GST invoices
 
 People with Accounts access change all of this in **Accounts > Billing settings**.
 
 - **Clients** holds the company each client is billed through: legal name, address, GSTIN, place of supply, items, discount, GST and payment terms. Clients that are billed together share one entry, and each of them can see its bills.
 - **Organisation** holds the name, address, GSTIN, email, website and bank details printed on client bills. Vendor bills and campaign PDFs use the same name and address. It is stored in the database. Never add bank details or client GST details to this public repository.
-- **Create monthly bills** creates one invoice for each monthly client with the next numbers. A client already billed in that month is skipped.
+- **Create monthly invoices** creates one invoice for each monthly client with the next numbers. A client already billed in that month is skipped.
 - GST is charged after the discount: CGST and SGST in the same state, IGST for another state. The server works out every total.
 - An issued bill keeps the details it was created with, even when billing details change later.
 - **Import** reads a private JSON file of billing details and past invoices. Importing it again adds only what is missing.

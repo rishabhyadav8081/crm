@@ -52,9 +52,14 @@ export function invoiceTotals(invoice, sellerGstin = '') {
   return { lines, subTotal, discount, rate, interstate, cgst, sgst, igst, total: subTotal - discount + cgst + sgst + igst }
 }
 
-export function nextInvoiceNumber(numbers) {
-  const used = numbers.map(value => /^INV-(\d+)$/.exec(value)).filter(Boolean).map(match => Number(match[1]))
-  return 'INV-' + String(Math.max(0, ...used) + 1).padStart(6, '0')
+// Accepted quotations become invoices. An unanswered one expires after its last valid day.
+export const quotationStatuses = ['Draft', 'Sent', 'Accepted', 'Declined']
+export const quotationStatus = (quotation, today) => quotation.invoice ? 'Invoiced'
+  : ['Draft', 'Sent'].includes(quotation.status) && quotation.validUntil < today ? 'Expired' : quotation.status
+
+export function nextNumber(numbers, prefix = 'INV-') {
+  const used = numbers.filter(value => value.startsWith(prefix)).map(value => value.slice(prefix.length)).filter(value => /^\d+$/.test(value)).map(Number)
+  return prefix + String(Math.max(0, ...used) + 1).padStart(6, '0')
 }
 
 const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']

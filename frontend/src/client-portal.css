@@ -166,3 +166,6 @@
 .ci-monthly-note strong { color: #2d2221; }
 .ci-add { display: inline-flex; align-items: center; gap: 5px; color: var(--color-brand-700); font-size: .88rem; font-weight: 650; }
 .cp-list .ci-add svg { color: inherit; }
+.ci-status { display: flex; align-items: center; gap: 12px; font-size: .88rem; font-weight: 660; }
+.ci-items fieldset { align-items: start; }
+.ci-items .icon-button { margin-top: 24px; }

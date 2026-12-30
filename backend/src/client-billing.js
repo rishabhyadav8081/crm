@@ -1,32 +1,37 @@
 import { z } from 'zod'
-import { gstinPattern, gstRates, invoiceTotals, nextInvoiceNumber, addDays, stateCodes, subjectFor, subjects } from '../../shared/client-billing.js'
+import { quotationStatuses, gstinPattern, gstRates, invoiceTotals, nextNumber, addDays, stateCodes, subjectFor, subjects } from '../../shared/client-billing.js'
 import { billBalance, billPaid, paymentMethods } from '../../shared/workspace.js'
 import { accountsAccess, administrator, must } from './access.js'
 import { smtp } from './auth.js'
-import { readSettings, saveSettings } from './billing-settings.js'
-import { streamClientInvoice } from './client-invoice-pdf.js'
-import { BillingProfile, ClientInvoice, User, records } from './db.js'
+import { publicSettings, readSettings, saveSettings } from './billing-settings.js'
+import { streamClientInvoice, streamQuotation } from './client-invoice-pdf.js'
+import { BillingProfile, ClientInvoice, Quotation, User, records } from './db.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const paise = z.number().int().min(1).max(100_000_000_000)
 const versioned = z.object({ version: z.iso.datetime() })
 const day = z.iso.date()
 const short = max => z.string().trim().max(max).default('')
+// Long texts keep to a page, so the line count is limited as well.
+const paragraph = (max, lines) => z.string().trim().max(max).refine(value => value.split('\n').length <= lines, 'Use up to ' + lines + ' lines.')
+const notes = paragraph(2000, 45).default('')
 const party = z.object({ name: z.string().trim().min(2).max(160), address: short(500),
   gstin: z.string().trim().toUpperCase().refine(value => !value || gstinPattern.test(value), 'Check the GSTIN. It has 15 letters and numbers.').default('') })
 const company = party.extend({ email: short(160), website: short(160) })
 const billing = {
   billTo: party, shipTo: z.boolean().default(false), placeOfSupply: z.enum(stateCodes).or(z.literal('')).default(''), poNumber: short(60),
-  items: z.array(z.object({ description: z.string().trim().min(1).max(300), hsn: z.string().trim().regex(/^\d{0,8}$/, 'HSN/SAC uses up to 8 digits.').default(''),
+  items: z.array(z.object({ description: paragraph(1000, 25).min(1), hsn: z.string().trim().regex(/^\d{0,8}$/, 'HSN/SAC uses up to 8 digits.').default(''),
     quantity: z.number().positive().max(100_000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'Use up to two decimals for quantity.'), rate: paise })).min(1).max(30),
   discount: z.number().int().min(0).max(100_000_000_000).default(0), taxRate: z.literal(gstRates)
 }
-const invoiceFields = z.object({ ...billing, client: id, number: z.string().trim().min(1).max(60), invoiceDate: day, date: day, subject: short(200), notes: short(2000) })
+const invoiceFields = z.object({ ...billing, client: id, number: z.string().trim().min(1).max(60), invoiceDate: day, date: day, subject: short(200), notes })
 const invoiceInput = invoiceFields.refine(value => value.date >= value.invoiceDate, 'The due date must be on or after the invoice date.')
 const profileInput = z.object({ ...billing, clients: z.array(id).min(1).max(20).transform(value => [...new Set(value)]),
   termsDays: z.number().int().min(0).max(365), subject: z.enum(Object.keys(subjects)), monthly: z.boolean() })
+const quotationInput = z.object({ ...billing, client: id.or(z.literal('')).default(''), number: z.string().trim().min(1).max(60), date: day, validUntil: day,
+  phone: short(30), subject: short(200), notes }).refine(value => value.validUntil >= value.date, 'The last valid day must be on or after the quotation date.')
 const paymentInput = z.object({ amount: paise, date: day, method: z.enum(paymentMethods), reference: z.string().trim().max(160).default('') })
-const settingsInput = z.object({ company, notes: short(2000) })
+const settingsInput = z.object({ company, notes, quotationNotes: paragraph(2000, 45).optional() })
 const importInput = z.object({ ...settingsInput.shape, profiles: z.array(profileInput.omit({ clients: true }).extend({
   clients: z.array(z.union([z.object({ id }), z.object({ title: z.string().trim().min(2).max(160) })])).min(1).max(20),
   invoices: z.array(invoiceFields.omit({ client: true, billTo: true, shipTo: true, placeOfSupply: true, notes: true })).max(100)
@@ -48,7 +53,7 @@ function withTotal(data, seller) {
   must(data.items.reduce((sum, item) => sum + Math.round(item.quantity * item.rate), 0) > data.discount, 422, 'The discount must be less than the subtotal.')
   const amount = invoiceTotals(data, seller.gstin).total
   must(amount <= 100_000_000_000, 422, 'The invoice total is too large.')
-  return { ...data, seller, title: data.items[0].description, amount }
+  return { ...data, seller, title: data.items[0].description.split('\n')[0], amount }
 }
 function duplicate(message) {
   return error => {
@@ -56,10 +61,16 @@ function duplicate(message) {
     must(false, 409, message)
   }
 }
-const duplicateNumber = duplicate('Another bill already uses this number.')
+const duplicateNumber = duplicate('Another invoice already uses this number.')
+const duplicateQuotation = duplicate('Another quotation already uses this number.')
 const duplicateClient = duplicate('One of these clients already has billing details. Edit those instead.')
 async function clientsExist(clients) {
   must(await records.clients.countDocuments({ _id: { $in: clients } }) === new Set(clients).size, 422, 'Select a valid client.')
+}
+async function createClient(title, user, session, phone = '') {
+  must(!await records.clients.exists({ title }).collation({ locale: 'en', strength: 2 }).session(session), 409, 'A client named ' + title + ' already exists. Select it in the list.')
+  const [client] = await records.clients.create([{ title, contact: '', email: '', phone, notes: '', owner: user.id }], { session })
+  return client.id
 }
 // Email is an extra. The reminder is always saved in the client's portal first.
 async function emailReminder(invoice, message) {
@@ -75,22 +86,22 @@ async function emailReminder(invoice, message) {
 
 // Only admins and people with Accounts access reach these pages.
 export function mountClientBilling(app) {
-  const path = '/api/client-invoices', details = '/api/client-billing'
-  app.use([path, details], (req, _res, next) => { must(accountsAccess(req.user), 403, 'Accounts access is required.'); next() })
+  const path = '/api/client-invoices', details = '/api/client-billing', quotations = '/api/quotations'
+  app.use([path, details, quotations], (req, _res, next) => { must(accountsAccess(req.user), 403, 'Accounts access is required.'); next() })
 
   async function change(req, build) {
     const { version } = versioned.parse(req.body)
     const current = await ClientInvoice.findById(id.parse(req.params.id)).lean()
-    must(current, 404, 'Bill not found.')
+    must(current, 404, 'Invoice not found.')
     const saved = await ClientInvoice.findOneAndUpdate({ _id: current._id, updatedAt: version }, await build(current), { new: true }).catch(duplicateNumber)
-    must(saved, 409, 'This bill changed. Refresh and try again.')
+    must(saved, 409, 'This invoice changed. Refresh and try again.')
     return saved
   }
   app.get(path, async (_req, res) => {
-    const [invoices, clients, logins, profiles, settings] = await Promise.all([ClientInvoice.find().sort({ invoiceDate: -1, number: -1 }).lean(),
+    const [invoices, clients, logins, profiles, settings, quotations] = await Promise.all([ClientInvoice.find().sort({ invoiceDate: -1, number: -1 }).lean(),
       records.clients.find().select('title phone').sort({ title: 1 }).lean(), User.distinct('client', { role: 'client', active: true, deletedAt: null }),
-      BillingProfile.find().lean(), readSettings()])
-    res.json({ invoices, profiles, settings: { company: settings.company, notes: settings.notes }, nextNumber: nextInvoiceNumber(invoices.map(invoice => invoice.number)),
+      BillingProfile.find().lean(), readSettings(), Quotation.find().sort({ date: -1, number: -1 }).lean()])
+    res.json({ invoices, quotations, profiles, settings: publicSettings(settings), nextNumber: nextNumber(invoices.map(invoice => invoice.number)),
       clients: clients.map(client => {
         const group = profiles.find(profile => profile.clients.includes(String(client._id)))?.clients || [String(client._id)]
         return { ...client, hasLogin: group.some(value => logins.includes(value)) }
@@ -109,8 +120,8 @@ export function mountClientBilling(app) {
     res.json(await change(req, current => {
       const next = withTotal(data, current.seller?.name ? current.seller : seller)
       must(next.amount >= billPaid(current), 422, 'The total cannot be less than the payments already recorded.')
-      must(next.client === current.client || (!current.payments.length && !current.reminders.length), 409, 'This bill has payments or reminders, so its client cannot change.')
-      must(current.payments.every(payment => payment.date >= next.invoiceDate), 422, 'The bill date must be on or before recorded payments.')
+      must(next.client === current.client || (!current.payments.length && !current.reminders.length), 409, 'This invoice has payments or reminders, so its client cannot change.')
+      must(current.payments.every(payment => payment.date >= next.invoiceDate), 422, 'The invoice date must be on or before recorded payments.')
       return { $set: next }
     }))
   })
@@ -118,7 +129,7 @@ export function mountClientBilling(app) {
     const payment = paymentInput.parse(req.body.payment)
     res.json(await change(req, current => {
       must(payment.amount <= billBalance(current), 422, 'Payment exceeds the outstanding balance.')
-      must(payment.date <= today() && payment.date >= current.invoiceDate, 422, 'Enter a payment date between the bill date and today.')
+      must(payment.date <= today() && payment.date >= current.invoiceDate, 422, 'Enter a payment date between the invoice date and today.')
       return { $push: { payments: { ...payment, actor: req.user.name, actorId: req.user.id } } }
     }))
   })
@@ -133,7 +144,7 @@ export function mountClientBilling(app) {
     const { message } = z.object({ message: z.string().trim().min(5).max(1000) }).parse(req.body)
     const at = new Date()
     const saved = await change(req, current => {
-      must(billBalance(current) > 0, 409, 'This bill is already paid.')
+      must(billBalance(current) > 0, 409, 'This invoice is already paid.')
       must(!current.reminders.some(reminder => at - reminder.at < reminderGap), 409, 'A reminder was sent in the last 10 minutes.')
       return { $push: { reminders: { message, at, actor: req.user.name, actorId: req.user.id, emailed: false } } }
     })
@@ -142,25 +153,87 @@ export function mountClientBilling(app) {
   })
   app.get(path + '/:id/pdf', async (req, res) => {
     const invoice = await ClientInvoice.findById(id.parse(req.params.id)).lean()
-    must(invoice, 404, 'Bill not found.')
+    must(invoice, 404, 'Invoice not found.')
     await sendInvoice(res, invoice)
   })
   app.delete(path + '/:id', async (req, res) => {
-    must(administrator(req.user), 403, 'Only an administrator can delete bills.')
+    must(administrator(req.user), 403, 'Only an administrator can delete invoices.')
     const { version } = versioned.parse(req.body)
-    const result = await ClientInvoice.deleteOne({ _id: id.parse(req.params.id), updatedAt: version })
-    must(result.deletedCount, 409, 'This bill changed or was already deleted. Refresh and try again.')
+    const invoice = id.parse(req.params.id)
+    await ClientInvoice.db.transaction(async session => {
+      const result = await ClientInvoice.deleteOne({ _id: invoice, updatedAt: version }, { session })
+      must(result.deletedCount, 409, 'This invoice changed or was already deleted. Refresh and try again.')
+      // Its quotation can be turned into an invoice again.
+      await Quotation.updateOne({ invoice }, { $unset: { invoice: 1 } }, { session })
+    })
     res.json({ deleted: true })
+  })
+
+  // ---- Quotations: prices offered to a client, or to someone who is not a client yet.
+  async function changeQuotation(req, build) {
+    const { version } = versioned.parse(req.body)
+    const current = await Quotation.findById(id.parse(req.params.id)).lean()
+    must(current, 404, 'Quotation not found.')
+    must(!current.invoice, 409, 'This quotation is already an invoice, so it cannot change.')
+    const saved = await Quotation.findOneAndUpdate({ _id: current._id, updatedAt: version, invoice: null }, { $set: await build(current) }, { new: true }).catch(duplicateQuotation)
+    must(saved, 409, 'This quotation changed. Refresh and try again.')
+    return saved
+  }
+  app.post(quotations, async (req, res) => {
+    const data = quotationInput.parse(req.body)
+    if (data.client) await clientsExist([data.client])
+    const { company: seller } = await readSettings()
+    res.status(201).json(await Quotation.create({ ...withTotal(data, seller), status: 'Draft', owner: req.user.id }).catch(duplicateQuotation))
+  })
+  app.patch(quotations + '/:id', async (req, res) => {
+    const data = quotationInput.parse(req.body)
+    if (data.client) await clientsExist([data.client])
+    // Until it is accepted, a quotation is an offer from us as we are today.
+    const { company: seller } = await readSettings()
+    res.json(await changeQuotation(req, () => withTotal(data, seller)))
+  })
+  app.put(quotations + '/:id/status', async (req, res) => {
+    const { status } = z.object({ status: z.enum(quotationStatuses) }).parse(req.body)
+    res.json(await changeQuotation(req, () => ({ status })))
+  })
+  app.delete(quotations + '/:id', async (req, res) => {
+    const { version } = versioned.parse(req.body)
+    const filter = { _id: id.parse(req.params.id), updatedAt: version, invoice: null, ...(administrator(req.user) ? {} : { status: 'Draft' }) }
+    const result = await Quotation.deleteOne(filter)
+    must(result.deletedCount, 409, 'Only drafts can be deleted here. An administrator can delete other quotations that are not invoiced.')
+    res.json({ deleted: true })
+  })
+  app.get(quotations + '/:id/pdf', async (req, res) => {
+    const quotation = await Quotation.findById(id.parse(req.params.id)).lean()
+    must(quotation, 404, 'Quotation not found.')
+    streamQuotation(res, quotation)
+  })
+  // Creates the invoice, and the client when they are new. The quotation can be used only once.
+  app.post(quotations + '/:id/invoice', async (req, res) => {
+    const { version, newClient } = versioned.extend({ newClient: z.string().trim().min(2).max(160).optional() }).parse(req.body)
+    const data = invoiceInput.parse({ ...req.body, ...(newClient ? { client: '0'.repeat(24) } : {}) })
+    if (!newClient) await clientsExist([data.client])
+    const { company: seller } = await readSettings()
+    const invoice = withTotal(data, seller)
+    let saved
+    await ClientInvoice.db.transaction(async session => {
+      const quotation = await Quotation.findOne({ _id: id.parse(req.params.id), updatedAt: version, invoice: null }).session(session)
+      must(quotation, 409, 'This quotation changed or is already an invoice. Refresh and try again.')
+      const client = newClient ? await createClient(newClient, req.user, session, quotation.phone) : data.client
+      ;[saved] = await ClientInvoice.create([{ ...invoice, client, owner: req.user.id }], { session })
+      quotation.set({ invoice: saved.id, status: 'Accepted', client })
+      await quotation.save({ session })
+    }).catch(duplicateNumber)
+    res.status(201).json(saved)
   })
 
   // ---- Billing details: who each client is billed through, and what they pay every month.
   app.get(details + '/settings', async (_req, res) => {
-    const { company: seller, notes } = await readSettings()
-    res.json({ company: seller, notes })
+    res.json(publicSettings(await readSettings()))
   })
   app.put(details + '/settings', async (req, res) => {
-    const saved = await saveSettings(settingsInput.parse(req.body))
-    res.json({ company: saved.company, notes: saved.notes })
+    await saveSettings(settingsInput.parse(req.body))
+    res.json(publicSettings(await readSettings()))
   })
   app.post(details + '/profiles', async (req, res) => {
     const data = profileInput.parse(req.body)
@@ -192,13 +265,13 @@ export function mountClientBilling(app) {
       must(chosen.length === profiles.length, 409, 'Some billing details changed. Refresh and try again.')
       const month = invoiceDate.slice(0, 7)
       const billed = await ClientInvoice.findOne({ client: { $in: chosen.flatMap(profile => profile.clients) }, invoiceDate: { $gte: month + '-01', $lte: month + '-31' } }).session(session).lean()
-      must(!billed, 409, 'Bill ' + billed?.number + ' was already created for this month. Refresh the page.')
+      must(!billed, 409, 'Invoice ' + billed?.number + ' was already created for this month. Refresh the page.')
       // Changing every chosen profile makes two people creating the same month conflict, so only one of them succeeds.
       await BillingProfile.updateMany({ _id: { $in: profiles } }, { $set: { updatedAt: new Date() } }, { session })
       const numbers = await ClientInvoice.distinct('number').session(session)
       created = []
       for (const profile of profiles.map(value => chosen.find(item => String(item._id) === value))) {
-        const number = nextInvoiceNumber(numbers)
+        const number = nextNumber(numbers)
         numbers.push(number)
         const { billTo, shipTo, placeOfSupply, poNumber, items, discount, taxRate } = profile
         created.push({ ...withTotal({ billTo, shipTo, placeOfSupply, poNumber, items, discount, taxRate }, seller), client: profile.clients[0], number, invoiceDate,
@@ -220,9 +293,7 @@ export function mountClientBilling(app) {
         for (const choice of chosen) {
           if (choice.id) must(await records.clients.exists({ _id: choice.id }).session(session), 422, 'Select a valid client.')
           else {
-            must(!await records.clients.exists({ title: choice.title }).collation({ locale: 'en', strength: 2 }).session(session), 409, 'A client named ' + choice.title + ' already exists. Select it in the list.')
-            const [client] = await records.clients.create([{ title: choice.title, contact: '', email: '', phone: '', notes: '', owner: req.user.id }], { session })
-            choice.id = client.id
+            choice.id = await createClient(choice.title, req.user, session)
             result.clients++
           }
           clients.push(choice.id)

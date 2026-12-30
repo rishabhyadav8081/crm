@@ -7,3 +7,5 @@ const defaults = {
 }
 export const readSettings = async () => await BillingSettings.findOne({ key: 'main' }).lean() || defaults
 export const saveSettings = (data, session) => BillingSettings.findOneAndUpdate({ key: 'main' }, { $set: data }, { new: true, upsert: true, session })
+const quotationNotes = 'This quotation is valid until the date shown above.'
+export const publicSettings = settings => ({ company: settings.company, notes: settings.notes, quotationNotes: settings.quotationNotes ?? quotationNotes })
