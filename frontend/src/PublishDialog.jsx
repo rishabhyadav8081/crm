@@ -143,9 +143,10 @@ export function PublishDialog({ item, date, connections = {}, clientName, canMan
       <PostPreview item={item} client={itemClients(item)[0]} clientName={clientName} connections={connections} platforms={platforms} posts={posts} day={day} story={story} privacy={privacy} swap={swap} />
       <div className="sp-foot">
       {!!problems.length && <ul className="wide sp-problems">{problems.slice(0, 4).map(entry => <li key={entry.order + entry.platform}><AlertTriangle size={15} aria-hidden="true" /><span>{separate && 'Post ' + (entry.order + 1) + ': '}{entry.text}</span></li>)}</ul>}
+      {!item.canMark && auto.length > 0 && <p className="wide cc-note">This is still waiting for approval. It is posted at the time you choose only if it is approved by then.</p>}
       {error && <p className="error wide" role="alert">{error}</p>}
       <div className="dialog-actions wide"><button type="button" className="button secondary" disabled={Boolean(working)} onClick={close}>Cancel</button>
-        {auto.length > 0 && !item.locked && <button type="button" className="button secondary" disabled={Boolean(working)} onClick={() => submit(true)}><Send size={15} />{working === 'now' ? 'Posting…' : 'Post now'}</button>}
+        {auto.length > 0 && !item.locked && item.canMark && <button type="button" className="button secondary" disabled={Boolean(working)} onClick={() => submit(true)}><Send size={15} />{working === 'now' ? 'Posting…' : 'Post now'}</button>}
         <button className="button primary" disabled={Boolean(working)}><CalendarClock size={16} />{working === 'later' ? 'Saving…' : auto.length ? 'Schedule' : 'Add to calendar'}</button></div>
       </div>
     </form>

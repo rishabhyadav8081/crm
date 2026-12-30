@@ -18,8 +18,8 @@ async function sendChunk(path, file, session, offset, size, signal) {
 }
 
 // Uploads one file. The session is reported as soon as it exists, so a retry can resume from it.
-export async function uploadContentFile({ itemId, file, session, chunkSize, signal, onSession, onProgress }) {
-  const path = calendarPath + '/' + itemId + '/drive-uploads'
+export async function uploadContentFile({ target, itemId, file, session, chunkSize, signal, onSession, onProgress }) {
+  const path = (target || calendarPath + '/' + itemId) + '/drive-uploads'
   onProgress({ percent: 0, eta: 'Starting…' })
   let result
   if (session) result = await sendChunk(path, file, session, 0, 0, signal)

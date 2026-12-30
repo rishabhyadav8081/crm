@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlarmClock, CalendarDays, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, ShieldCheck, FolderKanban, LayoutDashboard, Menu, ReceiptText, Settings, Share2, Store, UsersRound, Wallet, X } from 'lucide-react'
+import { AlarmClock, CalendarDays, Camera, FolderOpen, Inbox, ChartNoAxesCombined, Building2, ClipboardList, ChevronRight, ShieldCheck, FolderKanban, LayoutDashboard, Menu, ReceiptText, Settings, Share2, Store, UsersRound, Wallet, X } from 'lucide-react'
 import { isScriptWriter } from '../../shared/content-calendar.js'
 import { accountsAccess, addsExpenses, management, managesPeople, accessLabel, assignments, sections } from '../../shared/workspace.js'
 import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
@@ -20,6 +20,10 @@ import { PurchaseDetail, Purchases } from './Purchases.jsx'
 import { Profile } from './Profile.jsx'
 import { ProjectForm } from './Workflow.jsx'
 import { Tasks } from './Tasks.jsx'
+import { DropPage } from './DropPage.jsx'
+import { Shoots } from './Shoots.jsx'
+import { MyCamera } from './MyCamera.jsx'
+import { assignsWork, onlyCamera } from '../../shared/work.js'
 import { Accounts } from './Accounts.jsx'
 import { AccountsAnalytics } from './AccountsAnalytics.jsx'
 import { Campaigns } from './Campaigns.jsx'
@@ -28,15 +32,18 @@ import { useHandoffNotices } from './useHandoffNotices.js'
 import './style.css'
 
 const navigation = [
-  ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['calendar', CalendarDays], ['tasks', ClipboardList], ['alerts', AlarmClock], ['clients', Building2], ['social', Share2], ['team', UsersRound]]],
+  ['Workspace', [['active', ClipboardList], ['overview', LayoutDashboard], ['projects', FolderKanban], ['tasks', ClipboardList], ['dropbox', Inbox], ['calendar', CalendarDays], ['shoots', Camera], ['alerts', AlarmClock], ['clients', Building2], ['social', Share2], ['team', UsersRound]]],
   ['Operations', [['purchases', ClipboardList], ['my-expenses', Wallet]]],
   ['Administration', [['people', ShieldCheck]]],
   ['Accounts', [['accounts', LayoutDashboard], ['accounts-analytics', ChartNoAxesCombined], ['campaigns', FolderKanban], ['client-invoices', Wallet], ['vendors', Store], ['bills', ReceiptText], ['expenses', Wallet], ['billing-settings', Settings]]]
 ]
-const labels = { active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', people: 'Users & roles', 'my-expenses': 'My expenses', 'client-invoices': 'Invoices & quotations', 'billing-settings': 'Billing settings', social: 'Social accounts', alerts: 'Red Alerts', tasks: 'Tasks', calendar: 'Content calendar' }
-const label = (page, user) => page === 'active' && user.role === 'admin' ? 'Project monitor' : sections[page]?.label || labels[page]
+// Camera people have their own short menu. Projects show only while a step is theirs.
+const cameraMenu = [['my-shoots', Camera], ['camera-files', FolderOpen], ['camera-money', Wallet]]
+const labels = { dropbox: 'Drop box', shoots: 'Shoots', 'my-shoots': 'My shoots', 'camera-files': 'Drop box', 'camera-money': 'My payments', active: 'Active work', overview: 'Overview', accounts: 'Accounts overview', 'accounts-analytics': 'Accounts analytics', campaigns: 'Campaign planner', team: 'Team', people: 'Users & roles', 'my-expenses': 'My expenses', 'client-invoices': 'Invoices & quotations', 'billing-settings': 'Billing settings', social: 'Social accounts', alerts: 'Red Alerts', tasks: 'Work board', calendar: 'Content calendar' }
+const label = (page, user) => page === 'active' && user.role === 'admin' ? 'Project monitor' : page === 'tasks' && !assignsWork(user) ? 'My work' : sections[page]?.label || labels[page]
 const currentPage = () => location.hash.slice(1) || 'active'
 
+const unreadAlertsOf = (alerts, user) => alerts.filter(alert => isUnread(alert, user)).length
 function Workspace({ user, onLogout, onProfile }) {
   const [page, setPage] = useState(currentPage)
   const [menu, setMenu] = useState(false)
@@ -48,7 +55,7 @@ function Workspace({ user, onLogout, onProfile }) {
   const [notice, setNotice] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [alertFocus, setAlertFocus] = useState(null)
-  const { alerts, alertNotice, alertsError, refresh: refreshAlerts, dismissAlert } = useAlerts(user)
+  const { alerts, alertNotice, alertsError, refresh: refreshAlerts, dismissAlert } = useAlerts(user, !onlyCamera(user))
   const { notice: handoffNotice, dismiss: dismissHandoff } = useHandoffNotices(user._id)
   // Task requests from clients that still need a manager's decision.
   const [requests, setRequests] = useState([])
@@ -61,13 +68,20 @@ function Workspace({ user, onLogout, onProfile }) {
     window.addEventListener('focus', check)
     return () => { clearInterval(timer); window.removeEventListener('focus', check) }
   }, [refreshRequests])
-  const unreadAlerts = alerts.filter(alert => isUnread(alert, user)).length
-  const groups = navigation.filter(([name]) => name === 'Accounts' ? accountsAccess(user) : name !== 'Administration' || managesPeople(user))
+  const camera = onlyCamera(user)
+  // Approvals and payment requests that wait for this person.
+  const [counts, setCounts] = useState({ approvals: 0, payouts: 0, sentBack: 0 })
+  const refreshCounts = useCallback(async () => { if (!onlyCamera(user)) setCounts(await api('/work/counts').catch(() => ({ approvals: 0, payouts: 0, sentBack: 0 }))) }, [user])
+  useEffect(() => { void refreshCounts(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void refreshCounts() }, 60_000); return () => clearInterval(timer) }, [refreshCounts])
+  const badges = { alerts: unreadAlertsOf(alerts, user), tasks: requests.length, dropbox: counts.approvals || counts.sentBack, shoots: counts.payouts }
+  const badgeNames = { alerts: 'unacknowledged alerts', tasks: 'client tasks waiting for approval', dropbox: counts.approvals ? 'posts waiting for your approval' : 'posts sent back to you', shoots: 'payment requests waiting for your approval' }
+  const unreadAlerts = unreadAlertsOf(alerts, user)
+  const groups = camera ? [['Camera', cameraMenu], ...(workspace?.projects.length ? [['Projects', [['active', ClipboardList], ['projects', FolderKanban]]]] : [])] : navigation.filter(([name]) => name === 'Accounts' ? accountsAccess(user) : name !== 'Administration' || managesPeople(user))
     .map(([name, items]) => [name, items.filter(([value]) => value !== 'my-expenses' || addsExpenses(user))])
     .map(([name, items]) => [name, name === 'Workspace' && !management(user)
-      ? items.filter(([value]) => !['clients', 'social', 'overview', ...(['account_manager', 'hr'].includes(user.role) || isScriptWriter(user) ? ['calendar'] : [])].includes(value)) : items])
+      ? items.filter(([value]) => !['clients', ...(assignsWork(user) ? [] : ['shoots']), ...(['account_manager', 'hr'].includes(user.role) ? ['dropbox'] : []), 'social', 'overview', ...(['account_manager', 'hr'].includes(user.role) || isScriptWriter(user) ? ['calendar'] : [])].includes(value)) : items])
   const [section, routeId, routeMode] = page.split('?')[0].split('/')
-  const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : 'active'
+  const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : groups[0][1][0][0]
   const project = selected === 'projects' && routeId ? workspace?.projects.find(item => item._id === routeId) : null
 
   const refresh = useCallback(async () => {
@@ -153,8 +167,7 @@ function Workspace({ user, onLogout, onProfile }) {
       <nav aria-label="Main navigation">{groups.map(([name, items]) => <div className="nav-group" key={name}><p>{name}</p>
         {items.map(([value, Icon]) => <a key={value} href={'#' + value} aria-current={selected === value ? 'page' : undefined}
           className={selected === value ? 'active' : ''} onClick={() => { setMenu(false); if (value === 'alerts') setAlertFocus(null) }}><Icon size={19} />{label(value, user)}
-          {value === 'alerts' && unreadAlerts > 0 && <span className="alert-nav-count" aria-label={unreadAlerts + ' unacknowledged alerts'}>{unreadAlerts}</span>}
-          {value === 'tasks' && requests.length > 0 && <span className="alert-nav-count" aria-label={requests.length + ' client tasks waiting for approval'}>{requests.length}</span>}</a>)}
+          {badges[value] > 0 && <span className="alert-nav-count" aria-label={badges[value] + ' ' + badgeNames[value]}>{badges[value]}</span>}</a>)}
       </div>)}</nav>
       <div className="side-account"><button className="account-profile" onClick={() => { setMenu(false); setProfile(true) }} aria-label="Open profile and account settings"><Avatar person={user} /><span><strong>{user.name}</strong><small>{accessLabel(user)}</small></span><ChevronRight className="account-chevron" size={17} aria-hidden="true" /></button></div>
     </aside>
@@ -169,10 +182,13 @@ function Workspace({ user, onLogout, onProfile }) {
           ? user.role === 'admin'
             ? <ProjectMonitor projects={workspace.projects} clients={workspace.clients} team={team} go={go} reload={load} />
             : <ActiveWork projects={workspace.projects} user={user} go={go} reload={load} />
+          : cameraMenu.some(([value]) => value === selected) ? <MyCamera key={selected} user={user} view={selected} />
+          : selected === 'dropbox' ? <DropPage key={routeId === 'camera' ? 'camera' : 'work'} user={user} team={team} route={routeId} go={go} refreshCounts={refreshCounts} />
+          : selected === 'shoots' ? <Shoots user={user} tab={routeId} go={go} refreshCounts={refreshCounts} payouts={counts.payouts} />
           : selected === 'overview'
           ? <Overview data={workspace} team={team} user={user} go={go} open={open} add={add} unreadAlerts={unreadAlerts} />
           : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} />
-          : selected === 'tasks' ? <Tasks key={page} requests={requests} refreshRequests={refreshRequests} clients={workspace.clients} user={user} team={team} taskId={routeId} go={go} />
+          : selected === 'tasks' ? <Tasks requests={requests} refreshRequests={refreshRequests} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')
             if (management(user) && (routeId === 'new' || (project && routeMode === 'edit'))) {
@@ -203,8 +219,8 @@ function Workspace({ user, onLogout, onProfile }) {
       </main>
     </div>
     {notice && <div className="toast" role="status">{notice}</div>}
-    {/* The content box already shows these files, so the notice would only cover it. */}
-    {!alertNotice && handoffNotice && selected !== 'calendar' && <div className="toast alert-toast">
+    {/* The boards already show new files, so the notice would only cover them. */}
+    {!alertNotice && handoffNotice && !['calendar', 'tasks', 'dropbox', 'shoots'].includes(selected) && <div className="toast alert-toast">
       <p role="status"><strong>Files ready for {handoffNotice.stage}</strong><span>{handoffNotice.title} · {handoffNotice.count} {handoffNotice.count === 1 ? 'attachment' : 'attachments'}</span></p>
       <button className="button secondary" onClick={() => { dismissHandoff(handoffNotice); go('projects/' + handoffNotice.projectId); void load() }}>Open project</button>
       <button className="icon-button" aria-label="Dismiss handoff notification" onClick={() => dismissHandoff(handoffNotice)}><X size={17} /></button>

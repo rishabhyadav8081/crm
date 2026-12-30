@@ -22,7 +22,7 @@ async function readableItems(user, items, { loadProjects, loadClientScope }) {
         return {
             ...calendarSummary(item),
             canEdit: canEditCalendarItem(user, item, project), canSubmit: canSubmitCalendarItem(user, item, project),
-            canPublish: canPlanPosting(user, item, project), canReview: canReviewCalendarItem(user, item, project),
+            canPublish: canPlanPosting(user, item, project), canReview: canReviewCalendarItem(user, item, project), canApprove: canReviewCalendarItem(user, item, project) && !item.review.approvals?.some(entry => entry.role === user.role),
             canMark: canMarkCalendarDestination(user, item, project), canClaim: canClaimCalendarItem(user, item, project),
             canRelease: canReleaseCalendarItem(user, item, project), canSchedule: canScheduleCalendarItem(user, item, project),
             canRemove: canRemoveCalendarItem(user, item, project)

@@ -4,7 +4,7 @@ import { displayFileName as displayName, previewType } from '../../shared/conten
 import { calendarPath } from './content-upload.js'
 
 const icons = { image: Image, video: Clapperboard, audio: FileAudio }
-const fileUrl = (item, file, view = '') => '/api' + calendarPath + '/' + item.id + '/files/' + file.index + view
+const fileUrl = (item, file, view = '') => '/api' + (item.path || calendarPath + '/' + item.id) + '/files/' + file.index + view
 
 // Drive creates thumbnails a little after upload. Until then, show the file itself.
 // `backdrop` fills the space around a picture with a blurred copy, so any shape fits a tile without being cut.

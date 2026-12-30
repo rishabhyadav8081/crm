@@ -5,6 +5,7 @@ import { isDriveLink } from '../../shared/drive-links.js'
 import { management } from '../../shared/workspace.js'
 import { ContentCalendarGrid, contentState } from './ContentCalendarGrid.jsx'
 import { BoxEditDialog, ContentBox, DropBox, DropDialog, kindLabels, ScheduleDialog } from './ContentBox.jsx'
+import { ReviewPanel } from './ReviewPanel.jsx'
 import { PostStatus } from './PostStatus.jsx'
 import { PublishDialog } from './PublishDialog.jsx'
 import { LocalMedia, MediaGallery } from './ContentMedia.jsx'
@@ -12,8 +13,8 @@ import { calendarPath as base, fileProblem, uploadContentFile } from './content-
 import { api, Badge, Dialog, Empty, formatDate, formatMonth, MonthPicker, Person, today } from './ui.jsx'
 import './content-calendar.css'
 
-const states = [['planned', 'Preparing'], ['ready', 'Ready to post'], ['partial', 'Partly posted'], ['posted', 'All posted']]
-const badgeFor = item => ({ planned: contentState(item).label, ready: 'Ready to post', partial: contentState(item).label, posted: 'All posted' })[contentState(item).key]
+const states = [['planned', 'Not approved yet'], ['ready', 'Ready to post'], ['partial', 'Partly posted'], ['posted', 'All posted']]
+const badgeFor = item => ({ planned: contentState(item).label, ready: 'Approved', partial: contentState(item).label, posted: 'All posted' })[contentState(item).key]
 const shiftMonth = (month, by) => {
   const date = new Date(month + '-01T00:00:00Z')
   date.setUTCMonth(date.getUTCMonth() + by)
@@ -92,7 +93,7 @@ function ContentForm({ item, date, client, settings, projects, clients, names, s
           : settings && <p>Uploads are not connected right now. Save this content, then add a Google Drive link.</p>}
         {!!files.length && <><ul className="cm-tiles">{files.map((file, index) => <li key={index}><LocalMedia file={file} /><span>{file.name}</span>
           <button type="button" className="icon-button" aria-label={'Remove ' + file.name} onClick={() => setFiles(current => current.filter((_file, position) => position !== index))}><Trash2 size={16} /></button></li>)}</ul>
-          <label className="cc-check"><input type="checkbox" checked={readyAfter} onChange={event => setReadyAfter(event.target.checked)} />Ready to post once uploaded, so social media managers can see it</label></>}
+          <label className="cc-check"><input type="checkbox" checked={readyAfter} onChange={event => setReadyAfter(event.target.checked)} />Send for approval once uploaded</label></>}
       </div>}
       {!item && !!projects.length && <label className="wide">Project (optional)<select value={projectId} onChange={event => chooseProject(event.target.value)}>
         <option value="">No project</option>{projects.map(project => <option key={project._id} value={project._id}>{project.title}</option>)}</select></label>}
@@ -187,7 +188,7 @@ function FileUploader({ item, settings, queued, onUploaded, reload, setBusy }) {
   </>
 }
 
-function ContentDetail({ item, settings, queued, onUploaded, project, names, team, socialManagers, user, manage, close, edit, schedule, reload }) {
+export function ContentDetail({ item, settings, queued, onUploaded, project, names, team, socialManagers, user, manage, close, edit, schedule, reload, viewOnly = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -210,10 +211,12 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
     <div className="detail-body cc-detail">
       <p>{kindLabels[item.kind]} · {item.date ? formatDate(item.date) : 'In the content box'} · {itemClients(item).map(id => names[id] || 'Unknown client').join(', ')} · Added by {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}{item.source && ' · From ' + item.source.type + ' “' + item.source.title + '”'}</p>
 
+      <ReviewPanel item={item} busy={busy} act={details => run(() => api(path + '/review', 'PUT', { version: item.version, ...details }))} />
+
       <section><h3>{item.isSet ? 'Set of ' + item.attachments.length + ' posts' : 'Files'}{item.isSet && <span>{item.posts?.some(post => post.files.length < item.attachments.length) ? 'Posted one by one' : 'Post these together'}</span>}</h3>
         {item.attachments.length ? <MediaGallery item={item} canRemove={canChangeFiles} busy={busy}
           remove={file => run(() => api(path + '/files/' + file.index, 'DELETE', { version: item.version }))} />
-          : <p>No files yet. Add the finished file, then mark this content ready.</p>}
+          : <p>No files yet. Add the finished file, then send it for approval.</p>}
         {canChangeFiles && <FileUploader item={item} settings={settings} queued={queued} onUploaded={onUploaded} reload={reload} setBusy={setBusy} />}
       </section>
 
@@ -222,18 +225,18 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
 
       {item.awaitingApproval && !manage ? <p className="cc-note">This will be ready for the social media team when the project review is approved.</p> : item.canSubmit && <div className="cc-ready-action">
         {item.ready ? <button type="button" className="button secondary" disabled={busy || posted > 0} onClick={() => ready(false)}><RotateCcw size={15} />Move back to preparing</button>
-          : <button type="button" className="button primary" disabled={busy || !item.attachments.length} onClick={() => ready(true)}><Check size={16} />{item.awaitingApproval ? 'Approve and mark ready' : 'Mark ready to post'}</button>}
+          : <button type="button" className="button primary" disabled={busy || !item.attachments.length} onClick={() => ready(true)}><Check size={16} />{item.awaitingApproval ? 'Pass project review' : item.review?.state === 'rejected' ? 'Send again for approval' : 'Send for approval'}</button>}
         {item.ready && posted > 0 && <small>Undo the posted platforms first to change the files.</small>}
       </div>}
 
-      {item.canSchedule && (item.ready || manage) && <div className="cc-ready-action">
+      {!viewOnly && item.canSchedule && (item.ready || manage) && <div className="cc-ready-action">
         <button type="button" className={'button ' + (item.date ? 'secondary' : 'primary')} disabled={busy} onClick={schedule}><CalendarClock size={16} />{item.date ? 'Change schedule' : 'Schedule on a date'}</button>
         {item.date && !item.locked && <button type="button" className="text-button" disabled={busy} onClick={() => run(() => api(path + '/schedule', 'PUT', { version: item.version, data: { date: null } }))}><Undo2 size={15} />Move back to the box</button>}
       </div>}
 
       <PostStatus posts={item.posts} canAct={item.canMark} busy={busy} act={(id, action) => run(() => api(path + '/posts/' + id + '/' + action, 'POST'))} />
 
-      {!!item.date && <section><h3>Posting <span>{posted} of {total} posted</span></h3>
+      {!viewOnly && !!item.date && <section><h3>Posting <span>{posted} of {total} posted</span></h3>
         <ul className="cc-posting">{item.destinations.map(value => <li key={value.clientId + value.platform}>
           <span><strong>{value.platform}</strong><small>{names[value.clientId] || 'Unknown client'}
             {value.postedAt && ' · ' + (team.find(person => person._id === value.postedBy)?.name || 'Former team member') + ', ' + formatDate(value.postedAt)}</small></span>
@@ -248,10 +251,10 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
           {item.canClaim && <button type="button" className="button primary" disabled={busy} onClick={() => claim(true)}>Take this content</button>}
           {item.canRelease && <button type="button" className="text-button" disabled={busy} onClick={() => claim(false)}>Give it back</button>}
         </div>}
-        {!item.ready && <p>Platforms can be marked as posted once this content is ready.</p>}
+        {(!item.ready || (item.canPublish && !item.canMark)) && <p>Platforms can be marked as posted once this content is approved.</p>}
       </section>}
 
-      {manage && <form className="cc-assign" key={item.socialManagerIds.join()} onSubmit={event => {
+      {manage && !viewOnly && <form className="cc-assign" key={item.socialManagerIds.join()} onSubmit={event => {
         event.preventDefault()
         const socialManagerIds = new FormData(event.currentTarget).getAll('social')
         void run(() => api(path + '/social-managers', 'PUT', { version: item.version, socialManagerIds }))
@@ -265,7 +268,7 @@ function ContentDetail({ item, settings, queued, onUploaded, project, names, tea
           <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
           <button type="button" className="button project-delete-confirm" disabled={busy} onClick={() => run(() => api(path, 'DELETE', { version: item.version }), async () => { close(); await reload() })}>Delete</button></>
           : <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirming(true)}><Trash2 size={15} />Delete</button>)}
-        {item.canEdit && !confirming && <button type="button" className="button secondary" disabled={busy} onClick={edit}><Pencil size={15} />Edit details</button>}
+        {!viewOnly && item.canEdit && !confirming && <button type="button" className="button secondary" disabled={busy} onClick={edit}><Pencil size={15} />Edit details</button>}
       </div>
     </div>
   </Dialog>
@@ -405,7 +408,7 @@ export function ContentCalendar({ user, team, data: workspace }) {
     else setDialog({ id: item.id, mode: 'schedule', date })
   }
   // Automatic posting needs finished files, one client and someone who may post. Other content only gets a date.
-  const publishable = selected?.ready && selected.canMark && itemClients(selected).length === 1 && selected.attachments.length > 0
+  const publishable = selected?.ready && selected.canPublish && itemClients(selected).length === 1 && selected.attachments.length > 0
   async function savePosts(details) {
     const result = await api(base + '/' + selected.id + '/publish', 'PUT', { version: selected.version, ...details })
     setDialog(details.now ? { id: selected.id } : null)
@@ -445,12 +448,12 @@ export function ContentCalendar({ user, team, data: workspace }) {
           onSelect={item => setDialog({ id: item.id })} onAdd={canPlan ? date => setDialog({ mode: 'form', date }) : undefined} />
       </>}
     </section>
-    {data && <ContentBox setInBox={setInBox} items={box} names={names} client={boxClient} setClient={setBoxClient} canAdd={canPlan} canArrange={canArrange}
+    {data && <ContentBox team={team} setInBox={setInBox} items={box} names={names} client={boxClient} setClient={setBoxClient} canAdd={canPlan} canArrange={canArrange}
       dragging={dragging} startDrag={startDrag} endDrag={endDrag} returnItem={item => { setDragging(null); void place(item, { date: null }) }}
       addFiles={files => { setNotice(''); setDialog({ mode: 'drop', files }) }} onSelect={item => setDialog({ id: item.id })} onSchedule={item => setDialog({ id: item.id, mode: 'schedule' })} />}
     </div>
     {dialog?.mode === 'drop' && <DropDialog initialFiles={dialog.files} client={boxClient} clients={clients} settings={settings} close={() => setDialog(null)}
-      saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Added to the content box.' : count + ' posts added to the content box.'); await refresh() }} />}
+      saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Sent for approval. It is in the content box.' : count + ' posts sent for approval. They are in the content box.'); await refresh() }} />}
     {dialog?.mode === 'schedule' && selected && publishable && <PublishDialog key={selected.id} item={selected} date={dialog.date} connections={data?.connections?.[itemClients(selected)[0]]} clientName={names[itemClients(selected)[0]]} canManage={manage} save={savePosts} close={() => setDialog(null)} />}
     {dialog?.mode === 'schedule' && selected && !publishable && <ScheduleDialog item={selected} date={dialog.date} names={names} save={saveSchedule} close={() => setDialog(null)} />}
     {dialog?.mode === 'form' && selected && !selected.date && <BoxEditDialog item={selected} clients={clients} close={() => setDialog({ id: selected.id })}

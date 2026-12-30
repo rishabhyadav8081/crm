@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { approvalModes, assignsWork, isApproved, onlyCamera, personReport, spreadDates, taskKinds } from '../../shared/work.js'
+import { assignments } from '../../shared/workspace.js'
 import { administrator, management, must } from './access.js'
 import { CalendarItem } from './content-calendar-model.js'
 import { Task, User, records } from './db.js'
@@ -26,7 +27,7 @@ export async function makeFixedWork(today = todayIndia()) {
     const dates = made ? spreadDates(month, plan.quantity - made, today) : spreadDates(month, plan.quantity, today)
     const label = plan.name || taskKinds[plan.kind]
     const at = new Date()
-    const tasks = dates.map((deadline, index) => ({ title: (client.title + ' - ' + label + ' ' + (made + index + 1) + ' of ' + plan.quantity).slice(0, 160), description: '', deadline, time: plan.time, kind: plan.kind,
+    const tasks = dates.map((deadline, index) => ({ title: (label + ' ' + (made + index + 1) + ' of ' + plan.quantity), description: '', deadline, time: plan.time, kind: plan.kind,
       client: plan.client, owner: plan.owner, assignees, status: 'Assigned', fixedKey: plan._id + ':' + month + ':' + (made + index + 1),
       activity: [{ kind: 'Assigned', text: 'Created from fixed monthly work', actor: plan.owner, actorName: 'CRM', at }] }))
     await Task.insertMany(tasks, { ordered: false }).catch(error => { if (error.code !== 11000) throw error })
@@ -52,6 +53,13 @@ export function mountWork(app) {
     const waiting = { $not: { $elemMatch: { role: user.role } } }
     const [approvals, payouts] = await Promise.all([CalendarItem.countDocuments({ ready: true, 'review.state': 'waiting', 'review.approvals': waiting }), Payout.countDocuments({ status: 'Pending', approvals: waiting })])
     res.json({ approvals, payouts, sentBack: 0 })
+  })
+  // Names for the forms. Staff can drop work for any client, but only under projects they work on. People who assign work can link any project.
+  app.get('/api/work/options', async (req, res) => {
+    must(['admin', 'manager', 'staff'].includes(req.user.role), 403, 'This is not available to your account.')
+    const mine = assignsWork(req.user) ? {} : { $or: [...assignments.map(key => ({ [key]: req.user.id })), { 'workflow.assignee': req.user.id }, { 'workflow.contributors.assignee': req.user.id }] }
+    const [clients, projects] = await Promise.all([records.clients.find().select('title').sort({ title: 1 }).lean(), records.projects.find({ status: { $ne: 'Complete' }, ...mine }).select('title client').sort({ createdAt: -1 }).lean()])
+    res.json({ clients, projects })
   })
   app.get('/api/work/settings', async (req, res) => { must(assignsWork(req.user), 403, 'Manager access is required.'); res.json(await workSettings()) })
   app.put('/api/work/settings', async (req, res) => {
