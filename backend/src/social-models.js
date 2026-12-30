@@ -16,8 +16,11 @@ const profile = { _id: false, link: String, account: String }
 export const ClientSocial = mongoose.model('ClientSocial', new Schema({ client: { type: String, unique: true },
   profiles: Object.fromEntries(autoPlatforms.map(platform => [platform, { type: new Schema(profile, { _id: false }), default: undefined }])) }, timestamps))
 // Remembers who started a sign-in, so its answer cannot be used by someone else.
-export const SocialSignIn = mongoose.model('SocialSignIn', new Schema({ state: { type: String, unique: true }, user: String, provider: String, client: String, verifier: String,
+export const SocialSignIn = mongoose.model('SocialSignIn', new Schema({ state: { type: String, unique: true }, user: String, provider: String, client: String, invite: String, verifier: String,
   expires: { type: Date, expires: 0 } }))
+// A link for a client to connect their own channel. The link itself is not saved, only its fingerprint.
+export const SocialInvite = mongoose.model('SocialInvite', new Schema({ hash: { type: String, unique: true }, client: String, platform: String, createdBy: String, used: { type: Date, default: null }, channel: String, choices: String, chooser: String, chooseBy: Date,
+  expires: { type: Date, expires: 0 } }, timestamps))
 export const SocialImage = mongoose.model('SocialImage', new Schema({ owner: String, bytes: Buffer }, timestamps))
 // One post on one platform. The account is looked up when posting, so a change in the client's profiles is always followed.
 const post = new Schema({
@@ -29,4 +32,4 @@ const post = new Schema({
 post.index({ item: 1 })
 post.index({ state: 1, runAt: 1 })
 export const SocialPost = mongoose.model('SocialPost', post)
-export const socialModels = [SocialApp, SocialAccount, ClientSocial, SocialSignIn, SocialImage, SocialPost]
+export const socialModels = [SocialApp, SocialAccount, ClientSocial, SocialSignIn, SocialInvite, SocialImage, SocialPost]

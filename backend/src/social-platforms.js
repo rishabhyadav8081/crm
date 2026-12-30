@@ -50,9 +50,9 @@ export const signIns = {
           fields: 'id,name,link,access_token,picture{url},instagram_business_account{id,username,name,profile_picture_url}' }))
         for (const entry of data.data || []) {
           if (!entry.access_token) continue
-          accounts.push({ platform: 'Facebook', externalId: entry.id, name: entry.name, handle: '', url: entry.link || 'https://www.facebook.com/' + entry.id, picture: entry.picture?.data?.url, secret: { token: entry.access_token } })
+          accounts.push({ platform: 'Facebook', externalId: entry.id, name: entry.name, handle: '', url: entry.link || 'https://www.facebook.com/' + entry.id, picture: entry.picture?.data?.url, page: entry.id, secret: { token: entry.access_token } })
           const instagram = entry.instagram_business_account
-          if (instagram) accounts.push({ platform: 'Instagram', externalId: instagram.id, name: instagram.name || instagram.username, handle: instagram.username, url: 'https://www.instagram.com/' + instagram.username, picture: instagram.profile_picture_url, secret: { token: entry.access_token } })
+          if (instagram) accounts.push({ platform: 'Instagram', externalId: instagram.id, name: instagram.name || instagram.username, handle: instagram.username, url: 'https://www.instagram.com/' + instagram.username, picture: instagram.profile_picture_url, page: entry.id, secret: { token: entry.access_token } })
         }
         after = data.paging?.next && data.paging.cursors?.after
         if (!after) break
