@@ -9,7 +9,7 @@ const caption = z.string().trim().max(5000)
 const fields = z.object({ title: z.string().trim().min(1).max(160), date: z.iso.date(), kind: z.enum(['video', 'graphic', 'other']), destinations: z.array(destination).min(1).max(100), description: caption.optional() }).strict()
 const createInput = fields.extend({ projectId: id.optional() }).strict()
 const boxFields = z.object({ title: z.string().trim().min(1).max(160), clientId: id, kind: z.enum(['video', 'graphic', 'other']), description: caption.default('') }).strict()
-const boxInput = boxFields.extend({ isSet: z.boolean().default(false), taskId: id.optional() }).strict()
+const boxInput = boxFields.extend({ isSet: z.boolean().default(false), taskId: id.optional(), projectId: id.optional() }).strict()
 const scheduleInput = z.object({ date: z.iso.date().nullable(), description: caption.optional(), platforms: z.array(z.string().trim().min(1).max(80)).min(1).max(20).optional() }).strict()
 const postingInput = z.object({ clientId: id, platform: z.string().trim().min(1).max(80), status: z.enum(['pending', 'posted']) }).strict()
 const management = user => Boolean(user?.id && user.active !== false && ['admin', 'manager'].includes(user.role))
@@ -45,8 +45,15 @@ export function claimCalendarItem(claimed, user, item, project) {
 }
 const hasHistory = value => value.status === 'posted' || value.history?.length > 0
 export const boxTaskId = body => boxInput.parse(body).taskId
-export function createBoxItem(body, user, allowedClientIds, task) {
-    const { taskId, ...data } = boxInput.parse(body)
+export const boxProjectId = body => boxInput.parse(body).projectId
+export function createBoxItem(body, user, allowedClientIds, task, project) {
+    const { taskId, projectId, ...data } = boxInput.parse(body)
+    must(!taskId || !projectId, 422, 'Choose a task or a project, not both.')
+    if (projectId) {
+        must(canCreateCalendarItem(user, project) && String(project._id) === projectId, 403, 'Project is not available.')
+        must(project.client === data.clientId, 422, 'This project belongs to another client.')
+        data.projectId = projectId
+    }
     if (taskId) {
         must(task && String(task._id) === taskId && (management(user) || (task.assignees.includes(user.id) && isContentMaker(user))), 403,
             'Only the editor or designer assigned to this task can send its files.')

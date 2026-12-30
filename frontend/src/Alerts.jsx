@@ -10,7 +10,7 @@ export const isUnread = (alert, user) =>
 const alertTime = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 const stamp = value => formatDate(value) + ', ' + alertTime.format(new Date(value))
 
-export function useAlerts(user) {
+export function useAlerts(user, enabled = true) {
   const [alerts, setAlerts] = useState([])
   const [alertNotice, setAlertNotice] = useState(null)
   const [alertsError, setAlertsError] = useState('')
@@ -33,6 +33,7 @@ export function useAlerts(user) {
   }, [user])
 
   useEffect(() => {
+    if (!enabled) return
     const stream = new EventSource('/api/alerts/events')
     stream.addEventListener('alerts', refresh)
     const interval = setInterval(refresh, 30000)
@@ -42,7 +43,7 @@ export function useAlerts(user) {
       stream.close()
       clearInterval(interval)
     }
-  }, [refresh])
+  }, [refresh, enabled])
 
   useEffect(() => {
     if (!alertNotice) return

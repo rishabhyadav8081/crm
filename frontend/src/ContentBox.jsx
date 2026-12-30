@@ -3,6 +3,7 @@ import { CalendarPlus, ClipboardList, Files, FolderKanban, Image, Inbox, Layers,
 import { cleanFileName, contentKinds, contentPlatforms, itemClients, previewType } from '../../shared/content-calendar.js'
 import { calendarPath, fileProblem, uploadContentFile } from './content-upload.js'
 import { LocalMedia, MediaCollage, MediaThumb } from './ContentMedia.jsx'
+import { contentApproved } from '../../shared/work.js'
 import { api, Dialog, today } from './ui.jsx'
 
 export const kindLabels = { video: 'Video', graphic: 'Graphic', other: 'Other' }
@@ -29,11 +30,13 @@ export function PostMode({ count, mode, setMode }) {
 }
 
 // A task fills in the title and client, so its files arrive in the box under the task's name.
-export function DropDialog({ initialFiles = [], task, client, clients, settings, close, saved }) {
+// `options` are the person's own projects and open tasks, so work can be filed under one of them.
+export function DropDialog({ initialFiles = [], task, client, clients, options, settings, close, saved }) {
   const [files, setFiles] = useState(() => initialFiles.map(file => ({ file, title: cleanName(file.name, task) })))
   const [mode, setMode] = useState('')
   const [title, setTitle] = useState(task?.title || '')
   const [clientId, setClientId] = useState(task?.client || client || '')
+  const [under, setUnder] = useState('')
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState('')
   const jobs = useRef(null)
@@ -42,6 +45,7 @@ export function DropDialog({ initialFiles = [], task, client, clients, settings,
   const several = files.length > 1
   const separate = several && mode === 'single'
   const working = Boolean(progress?.active)
+  const tasks = (options?.tasks || []).filter(entry => entry.client === clientId), projects = (options?.projects || []).filter(entry => entry.client === clientId)
 
   function add(list) {
     const added = Array.from(list)
@@ -85,11 +89,11 @@ export function DropDialog({ initialFiles = [], task, client, clients, settings,
     if (!files.length) return setError('Drop at least one file.')
     if (several && !mode) return setError('Choose whether these files are a set or single posts.')
     const make = (rows, name, isSet) => ({ files: rows.map(row => row.file), uploaded: 0,
-      details: { title: name.trim(), clientId, kind: kindOf(rows[0].file), isSet, ...(task ? { taskId: task._id } : {}) } })
+      details: { title: name.trim(), clientId, kind: kindOf(rows[0].file), isSet, ...(task ? { taskId: task._id } : under ? { [under.startsWith('task:') ? 'taskId' : 'projectId']: under.slice(under.indexOf(':') + 1) } : {}) } })
     jobs.current = separate ? files.map(row => make([row], row.title, false)) : [make(files, title, several)]
     void run()
   }
-  return <Dialog title={task ? 'Send finished files' : 'Drop content'} context={task?.title} close={() => jobs.current?.some(job => job.id) ? saved(0) : close()} busy={working} className="cc-dialog">
+  return <Dialog title={task ? 'Send finished files' : 'Drop finished work'} context={task?.title} close={() => jobs.current?.some(job => job.id) ? saved(0) : close()} busy={working} className="cc-dialog">
     {progress ? <div className="detail-body cc-detail">
       <div className="cc-upload" role="status"><strong>{progress.name}</strong>
         <progress max="100" value={progress.percent || 0} aria-label="Upload progress" />
@@ -98,8 +102,11 @@ export function DropDialog({ initialFiles = [], task, client, clients, settings,
       {progress.active ? <p>Keep this page open until the upload finishes.</p>
         : <div className="dialog-actions"><button type="button" className="button primary" onClick={run}>Retry</button></div>}
     </div> : <form className="form-grid" onSubmit={submit}>
-      <label className="wide">Client<select required disabled={Boolean(task?.client)} value={clientId} onChange={event => setClientId(event.target.value)}>
+      <label className="wide">Client<select required disabled={Boolean(task?.client)} value={clientId} onChange={event => { setClientId(event.target.value); setUnder('') }}>
         <option value="">Select client</option>{clients.map(entry => <option key={entry._id} value={entry._id}>{entry.title}</option>)}</select></label>
+      {!task && clientId && (tasks.length > 0 || projects.length > 0) && <label className="wide">What is this for?<select value={under} onChange={event => { setUnder(event.target.value); const chosen = tasks.find(entry => 'task:' + entry._id === event.target.value); if (chosen && !title) setTitle(chosen.title) }}>
+        <option value="">Something else</option>{!!tasks.length && <optgroup label="Your tasks">{tasks.map(entry => <option key={entry._id} value={'task:' + entry._id}>{entry.title}</option>)}</optgroup>}
+        {!!projects.length && <optgroup label="Projects">{projects.map(entry => <option key={entry._id} value={'project:' + entry._id}>{entry.title}</option>)}</optgroup>}</select></label>}
       {!separate && <label className="wide">{several ? 'Title for the set' : 'Title'}<input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="e.g. Diwali offer" /></label>}
       <div className="wide cc-form-files">
         {settings?.enabled ? <DropBox choose={add} label={files.length ? 'Drop more files here' : 'Drop your finished files here'} />
@@ -115,7 +122,7 @@ export function DropDialog({ initialFiles = [], task, client, clients, settings,
       </li>)}</ul>}
       {error && <p className="error wide" role="alert">{error}</p>}
       <div className="dialog-actions wide"><button type="button" className="button secondary" onClick={close}>Cancel</button>
-        <button className="button primary" disabled={!settings?.enabled}>{separate ? 'Add ' + files.length + ' posts to the box' : several && mode === 'set' ? 'Add set to the box' : 'Add to the box'}</button></div>
+        <button className="button primary" disabled={!settings?.enabled}>{separate ? 'Send ' + files.length + ' posts for approval' : several && mode === 'set' ? 'Send set for approval' : 'Send for approval'}</button></div>
     </form>}
   </Dialog>
 }
@@ -175,7 +182,7 @@ export function BoxEditDialog({ item, clients, close, save }) {
   </Dialog>
 }
 
-export function ContentBox({ setInBox, items, names, client, setClient, canAdd, canArrange, dragging, startDrag, endDrag, returnItem, addFiles, onSelect, onSchedule }) {
+export function ContentBox({ team = [], setInBox, items, names, client, setClient, canAdd, canArrange, dragging, startDrag, endDrag, returnItem, addFiles, onSelect, onSchedule }) {
   const [over, setOver] = useState(false)
   const counts = useMemo(() => {
     const result = {}
@@ -210,7 +217,8 @@ export function ContentBox({ setInBox, items, names, client, setClient, canAdd, 
           <span className="cc-cover">{item.attachments[0] && <MediaThumb item={item} file={item.attachments[0]} backdrop />}
             {item.isSet && <span className="cc-count"><Layers size={12} aria-hidden="true" />Set of {item.attachments.length}</span>}</span>
           <strong title={item.title}>{item.title}</strong><span className="cc-box-client">{itemClients(item).map(id => names[id] || 'Unknown client').join(', ')}</span>
-          {!item.ready && <small>{item.awaitingApproval ? 'Waiting for approval' : 'Not ready yet'}</small>}
+          <span className="cc-source">By {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}</span>
+          {!item.ready ? <small>{item.awaitingApproval ? 'In project review' : item.review?.state === 'rejected' ? 'Sent back' : 'Not ready yet'}</small> : !contentApproved(item) && <small>Waiting for approval</small>}
           {item.source && <span className="cc-source">{item.source.type === 'task' ? <ClipboardList size={13} aria-hidden="true" /> : <FolderKanban size={13} aria-hidden="true" />}{item.source.type === 'task' ? 'From task' : 'From project'}{!item.title.startsWith(item.source.title) && ': ' + item.source.title}</span>}</button>
       </li>)}</ul></>
       : <div className="cc-box-empty"><Image size={22} aria-hidden="true" /><p>{items.length ? 'Nothing here for this client.' : canAdd ? 'Nothing is waiting. Drop finished files here.' : 'Nothing is waiting.'}</p></div>}

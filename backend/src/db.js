@@ -32,8 +32,10 @@ for (const [section, { fields }] of Object.entries(sections)) {
     ...(['expenses', 'bills'].includes(section) ? {
       campaignAllocations: { type: [{ _id: false, resourceId: String, resource: String, quantity: Number, amount: Number }], default: undefined },
       campaignId: String, campaignResourceId: String, campaignQuantity: Number, campaignResource: String,
-      ...(section === 'bills' ? { campaign: String } : {})
+      ...(section === 'bills' ? { campaign: String, payout: String } : {})
     } : {}),
+    // A camera person who is paid per shoot has a vendor record linked to their login.
+    ...(section === 'vendors' ? { user: String, perShoot: Boolean, moneyVersion: Number } : {}),
     ...(section === 'bills' ? { payments: { type: [new Schema({
       amount: Number, date: String, method: String, reference: String, actor: String, actorId: String
     })], default: undefined } } : {}),
@@ -45,6 +47,7 @@ for (const [section, { fields }] of Object.entries(sections)) {
     history: [{ _id: false, status: String, action: String, note: String, contributionStep: Number, contributionId: String, fromStep: String, recipient: String, voiceKey: String, attachments: { type: [{ _id: false, name: String, url: String }], default: undefined }, actor: String, actorId: String, at: Date }]
   }, timestamps)
   schema.index({ createdAt: -1 })
+  if (section === 'vendors') schema.index({ user: 1 }, { unique: true, partialFilterExpression: { user: { $type: 'string' } } })
   models[section] = mongoose.model(section, schema)
 }
 export const records = models
@@ -55,9 +58,16 @@ export const WorkflowTemplate = mongoose.model('WorkflowTemplate', new Schema({
 const taskSchema = new Schema({
   title: String, description: String, deadline: String, client: String, request: String, owner: String,
   assignees: [String], status: String, revision: { type: Number, default: 0 },
+  time: String, kind: String, priority: Boolean, rank: Number, project: String, media: { type: [String], default: undefined },
+  // `rework` is work that was sent back with a comment. `submittedAt` is the first time it was handed in, for on-time counts.
+  rework: Boolean, sentBack: Number, submittedAt: Date, completedAt: Date,
+  timers: { type: [{ _id: false, user: String, ms: Number, startedAt: Date }], default: undefined },
+  fixedKey: String,
   activity: [{ kind: String, text: String, actor: String, actorName: String, at: Date }]
 }, timestamps)
 taskSchema.index({ assignees: 1, createdAt: -1 })
+// Fixed monthly work is created once, even when two servers do it at the same moment.
+taskSchema.index({ fixedKey: 1 }, { unique: true, partialFilterExpression: { fixedKey: { $type: 'string' } } })
 export const Task = mongoose.model('Task', taskSchema)
 
 // Work a client asked for. It becomes a task only when a manager approves it.
@@ -141,6 +151,7 @@ export async function connect(uri) {
     serverSelectionTimeoutMS: 5000
   })
   await Promise.all([User, JobRole, Session, Budget, Alert, WorkflowTemplate, Task, ClientRequest, ClientInvoice, BillingProfile, BillingSettings, Quotation, BillingProject, DriveUpload, CalendarItem, MonthlyTarget, ...Object.values(records)].map(model => model.init()))
+  await Promise.all((await import('./work-models.js')).workModels.map(model => model.init()))
   await Promise.all((await import('./social-models.js')).socialModels.map(model => model.init()))
   // Several people can now have Accounts, so remove the old one-person rule from existing databases.
   await User.collection.dropIndex('single_account_manager').catch(error => { if (error.codeName !== 'IndexNotFound') throw error })

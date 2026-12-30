@@ -3,7 +3,8 @@ import { itemClients, updatePostingStatus } from '../../shared/content-calendar.
 import { autoPlatforms, fitsPlatform, postProblem, postTime, providerOf } from '../../shared/social.js'
 import { must } from './access.js'
 import { CalendarItem } from './content-calendar-model.js'
-import { canMarkCalendarDestination } from './content-calendar-policy.js'
+import { contentApproved } from '../../shared/work.js'
+import { canPlanPosting } from './content-calendar-policy.js'
 import { records } from './db.js'
 import { ClientSocial, SocialAccount, SocialApp, SocialImage, SocialPost } from './social-models.js'
 import { publishers, freshToken, SocialError } from './social-platforms.js'
@@ -53,12 +54,13 @@ async function postable(user, itemId) {
   const item = await CalendarItem.findById(id.parse(itemId)).lean()
   must(item, 404, 'Calendar item not found.')
   const project = item.projectId ? await records.projects.findById(item.projectId).lean() : null
-  must(canMarkCalendarDestination(user, item, project), 403, 'Only a social media manager or manager can post this content.')
+  must(canPlanPosting(user, item, project), 403, 'Only a social media manager or manager can post this content.')
   return item
 }
 export async function schedulePosts(user, itemId, body, store) {
   const data = publishInput.parse(body)
   const item = await postable(user, itemId)
+  must(!data.now || contentApproved(item), 409, 'This content is not approved yet. Schedule it for later, or wait for approval.')
   const clients = itemClients(item)
   must(clients.length === 1, 422, 'Content for several clients cannot be posted automatically. Mark it as posted by hand.')
   const files = data.posts.flatMap(post => post.files)
@@ -99,7 +101,8 @@ export async function schedulePosts(user, itemId, body, store) {
   return { ...receipt, scheduled: created.length }
 }
 export async function changePost(user, itemId, postId, action) {
-  await postable(user, itemId)
+  const item = await postable(user, itemId)
+  must(contentApproved(item), 409, 'This content is not approved yet.')
   const filter = { _id: id.parse(postId), item: itemId }
   const post = await SocialPost.findOne(filter).lean()
   must(post, 404, 'This post is no longer scheduled.')
@@ -148,6 +151,7 @@ async function publish(post) {
   const item = await CalendarItem.findById(post.item).lean()
   const target = item?.ready && item.date === post.date && item.destinations.find(value => value.platform === post.platform && value.clientId === post.client)
   if (!target || target.status === 'posted') throw new SocialError('This content changed in the calendar. Schedule it again.')
+  if (!contentApproved(item)) throw new SocialError('This was not approved in time, so it was not posted. After approval, try again or choose a new time.')
   const files = post.files.map(index => item.attachments[index])
   const chosen = (await ClientSocial.findOne({ client: post.client }).lean())?.profiles?.[post.platform]?.account
   const account = chosen && await SocialAccount.findById(chosen).lean()

@@ -11,7 +11,8 @@ export const accessDetails = {
 export const duties = {
   content: ['Editing or design', 'Finished files go to the content box.'],
   social: ['Social media', 'Schedules content and marks it as posted.'],
-  shoot: ['Shoot', 'Camera, direction and production work.'],
+  camera: ['Camera', 'Sees only their own shoots, media drop box and payments.'],
+  shoot: ['Shoot', 'Direction and production work.'],
   script: ['Script writing', 'Does not use the content calendar.'],
   general: ['Other team work', 'Marketing, development and everything else.']
 }

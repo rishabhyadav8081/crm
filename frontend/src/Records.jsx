@@ -1,3 +1,4 @@
+import { ProjectTasks } from './ProjectTasks.jsx'
 import { management, accountsAccess } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useEffect, useState } from 'react'
@@ -403,6 +404,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
     {workflow && <section className="panel project-workflow">
       <h2>Working pipeline</h2><WorkflowPath record={workflow} team={team} />
     </section>}
+    <ProjectTasks project={record._id} team={team} user={user} />
     {!!record.history?.length && <details className="panel project-handoffs">
       <summary>Activity history <span>{record.history.length}</span></summary>
       <ol>{[...record.history].reverse().map((entry, index) => <li key={entry.voiceKey || entry.at + ':' + index}>

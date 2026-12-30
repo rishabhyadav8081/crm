@@ -1,6 +1,6 @@
 import { must } from './access.js'
 import { itemClients } from '../../shared/content-calendar.js'
-import { canRemoveCalendarItem, canScheduleCalendarItem, canClaimCalendarItem, canReleaseCalendarItem, canEditCalendarItem, canMarkCalendarDestination, canReadCalendarItem, canSubmitCalendarItem, hasCalendarItemGrant } from './content-calendar-policy.js'
+import { canRemoveCalendarItem, canScheduleCalendarItem, canClaimCalendarItem, canReleaseCalendarItem, canEditCalendarItem, canMarkCalendarDestination, canPlanPosting, canReviewCalendarItem, canReadCalendarItem, canSubmitCalendarItem, hasCalendarItemGrant } from './content-calendar-policy.js'
 
 export function calendarMonthBounds(month) {
     must(typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month), 400, 'Invalid calendar month.')
@@ -8,7 +8,7 @@ export function calendarMonthBounds(month) {
 }
 
 export function calendarSummary(item) {
-    return { id: String(item._id), version: item.__v, title: item.title, date: item.date ?? null, clientId: item.clientId, description: item.description || '', isSet: Boolean(item.isSet), awaitingApproval: Boolean(item.awaitingApproval), source: item.source ? { type: item.source.type, id: item.source.id, title: item.source.title } : undefined, kind: item.kind, projectId: item.projectId, ready: item.ready, createdBy: item.createdBy, socialManagerIds: item.socialManagerIds, destinations: item.destinations.map(({ clientId, platform, status, history }) => { const posted = status === 'posted' ? history?.at(-1) : undefined; return { clientId, platform, status, ...(posted ? { postedBy: posted.actorId, postedAt: posted.at } : {}) } }), locked: item.destinations.some(value => value.status === 'posted' || value.history?.length > 0), attachments: item.attachments.map(({ name, fileId }, index) => ({ name, index, ...(fileId ? {} : { link: true }) })) }
+    return { id: String(item._id), version: item.__v, title: item.title, date: item.date ?? null, clientId: item.clientId, description: item.description || '', isSet: Boolean(item.isSet), awaitingApproval: Boolean(item.awaitingApproval), source: item.source ? { type: item.source.type, id: item.source.id, title: item.source.title } : undefined, review: item.review ? { state: item.review.state, comment: item.review.comment || '', name: item.review.name, at: item.review.at, approvals: (item.review.approvals || []).map(({ role, name, at }) => ({ role, name, at })) } : undefined, reviewLog: (item.reviewLog || []).map(({ action, name, comment, at }) => ({ action, name, comment, at })), createdAt: item.createdAt, updatedAt: item.updatedAt, kind: item.kind, projectId: item.projectId, ready: item.ready, createdBy: item.createdBy, socialManagerIds: item.socialManagerIds, destinations: item.destinations.map(({ clientId, platform, status, history }) => { const posted = status === 'posted' ? history?.at(-1) : undefined; return { clientId, platform, status, ...(posted ? { postedBy: posted.actorId, postedAt: posted.at } : {}) } }), locked: item.destinations.some(value => value.status === 'posted' || value.history?.length > 0), attachments: item.attachments.map(({ name, fileId }, index) => ({ name, index, ...(fileId ? {} : { link: true }) })) }
     }
 
 async function readableItems(user, items, { loadProjects, loadClientScope }) {
@@ -22,6 +22,7 @@ async function readableItems(user, items, { loadProjects, loadClientScope }) {
         return {
             ...calendarSummary(item),
             canEdit: canEditCalendarItem(user, item, project), canSubmit: canSubmitCalendarItem(user, item, project),
+            canPublish: canPlanPosting(user, item, project), canReview: canReviewCalendarItem(user, item, project), canApprove: canReviewCalendarItem(user, item, project) && !item.review.approvals?.some(entry => entry.role === user.role),
             canMark: canMarkCalendarDestination(user, item, project), canClaim: canClaimCalendarItem(user, item, project),
             canRelease: canReleaseCalendarItem(user, item, project), canSchedule: canScheduleCalendarItem(user, item, project),
             canRemove: canRemoveCalendarItem(user, item, project)

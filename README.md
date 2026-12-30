@@ -25,7 +25,7 @@ Click your name or avatar to open My profile. All roles, including Admin, can ch
 
 Admins and HR open **Users & roles** to create roles, add people and assign roles. A new installation starts with Video Editor, Graphic Designer, Cameraman, Director / DOP, Script Writer, Social Media Manager, Marketing, Tech, Intern, Manager, HR, Accounts and Client.
 
-A role has a name, an access level and, for staff, a type of work. The type of work decides whether someone sends finished files to the content box (editing or design), schedules and posts (social media), or does not use the calendar (script writing). Accounts created before roles existed keep their access, and their old job title still decides their type of work until someone gives them a role.
+A role has a name, an access level and, for staff, a type of work. The type of work decides whether someone sends finished files to the content box (editing or design), schedules and posts (social media), only sees shoots (camera), or does not use the calendar (script writing). Accounts created before roles existed keep their access, and their old job title still decides their type of work until someone gives them a role.
 
 - One person can have several roles, such as Manager and Accounts, and gets everything those roles allow. A client account cannot have another role.
 - Only admins and people with an Accounts role can open the Accounts section. Several people can have it.
@@ -35,6 +35,31 @@ A role has a name, an access level and, for staff, a type of work. The type of w
 - People sign in with their username or their email. An admin can set a new username or password with **Edit**.
 - **Add team from file** reads a private JSON file: `{ "type": "bih-team", "people": [{ "name": "", "username": "", "password": "", "roles": ["Manager"] }] }`. Without a password, the CRM makes a temporary one and shows it once. Afterwards it lists staff accounts that are not in the file, so an admin can delete them. Never add this file to the public repository.
 - A Client account belongs to one client. It only sees that client's own content once it is ready and has a date. Content shared with another client is left out. The server refuses every other request from a client account. See [Client portal](#client-portal).
+
+## Work board, approvals and shoots
+
+### Work board
+
+**Work board** shows who does what. Admins, managers and social media managers arrange it. Everyone else sees **My work**: their own tasks in the order to do them.
+
+- **Week**: drag a task to another person or day. Work without a person waits in **Unassigned**.
+- **Line-up**: each person's tasks as steps 1, 2, 3. Priority tasks are red and always first, then the nearest deadline. Drag a card to change its place.
+- **Start** and **Pause** record time. Starting a task pauses the person's other tasks, and one run counts for 10 hours at most.
+- Creatives, stories and videos for a client complete when their files are approved. Other work is marked done by the person.
+- **Productivity** (managers and admins) shows done, on-time, late and returned work, and time, for a month.
+- **Fixed monthly** creates each client's regular work at the start of the month and spreads the deadlines from Monday to Saturday. A generated task that is deleted is not created again.
+
+### Drop box and approval
+
+People drop finished work in **Drop box**, under a client and, if they want, a project or one of their tasks. It carries their name. A manager **and** an admin approve every post. Only then can a social media manager, manager or admin post it. An admin can change this to one approval. Sending work back needs a comment and reopens the task. A scheduled post that is not approved by its time is not posted. Content that was ready before this version counts as approved.
+
+### Shoots and the camera team
+
+A role with the **Camera** type of work opens only My shoots, Drop box and My payments, and a project step while it is theirs. An older role with the Shoot type of work and a name such as Cameraman counts as Camera.
+
+- Shoots have one or more clients, a date, time, location and camera people. A manager, admin or social media manager reschedules them or marks them done. The camera person sees the name, date, time and location only.
+- Camera people make named folders and drop raw files. **Create task** turns a folder into a task, and its editor can download the files. **Duplicate** gives the same work to someone else.
+- **Shoots > Camera payments > Paid per shoot** makes a camera person a vendor. Their payment is entered when the shoot is marked done. **Withdraw** creates a purchase order up to the balance. After approval by a manager and an admin it becomes a vendor bill, and the balance follows the payments that Accounts records.
 
 ## Client portal
 
