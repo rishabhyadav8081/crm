@@ -1,44 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { BellRing, Download, MessageCircle, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
+import { BellRing, CalendarPlus, MessageCircle, Pencil, Plus, Printer, Trash2, Wallet } from 'lucide-react'
 import { billBalance, billPaid, billStatus, paymentMethods } from '../../shared/workspace.js'
+import { InvoiceForm, MonthlyDialog, whatsappLink } from './ClientBillingForms.jsx'
+import { ProjectDialogs, ProjectList } from './BillingProjects.jsx'
+import { QuotationDialogs, QuotationList } from './Quotations.jsx'
 import { amount, api, Badge, Dialog, Empty, formatDate, MoneyInput, paise, today } from './ui.jsx'
 import './client-portal.css'
 
 const path = '/client-invoices'
-// Indian mobile numbers are often saved without a country code.
-function whatsappLink(phone, message) {
-  const digits = (phone || '').replace(/\D/g, '').replace(/^0+/, '')
-  if (digits.length < 10) return ''
-  return 'https://wa.me/' + (digits.length === 10 ? '91' + digits : digits) + '?text=' + encodeURIComponent(message)
-}
 const defaultReminder = invoice => 'Payment reminder: ' + amount(billBalance(invoice)) + ' for ' + invoice.title + (invoice.date < today() ? ' was due on ' : ' is due on ') + formatDate(invoice.date) + '.'
 
-function BillForm({ invoice, clients, close, save }) {
-  const [working, setWorking] = useState(false)
-  const [error, setError] = useState('')
-  const fixed = invoice && (invoice.payments.length > 0 || invoice.reminders.length > 0)
-  async function submit(event) {
-    event.preventDefault()
-    const form = Object.fromEntries(new FormData(event.currentTarget))
-    setWorking(true)
-    setError('')
-    try { await save({ ...form, client: fixed ? invoice.client : form.client, amount: paise(form.amount) }) }
-    catch (problem) { setError(problem.message); setWorking(false) }
-  }
-  return <Dialog title={invoice ? 'Edit bill' : 'New client bill'} close={close} busy={working} className="cp-form"><form className="form-grid" onSubmit={submit}>
-    <label className="wide">Client<select name="client" required disabled={fixed} defaultValue={invoice?.client || ''}><option value="">Select client</option>{clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>
-    <label>Bill number<input name="number" required maxLength={60} defaultValue={invoice?.number} placeholder="e.g. BIH-2027-014" /></label>
-    <label>Total (₹)<MoneyInput name="amount" value={invoice?.amount} /></label>
-    <label className="wide">Description<input name="title" required maxLength={200} defaultValue={invoice?.title} placeholder="e.g. Social media retainer, January" /></label>
-    <label>Bill date<input name="invoiceDate" type="date" required defaultValue={invoice?.invoiceDate || today()} /></label>
-    <label>Due date<input name="date" type="date" required defaultValue={invoice?.date} /></label>
-    <label className="wide">Note for the client<small>Optional</small><textarea name="notes" rows={3} maxLength={2000} defaultValue={invoice?.notes} placeholder="Bank details or payment instructions" /></label>
-    {error && <p className="error wide" role="alert">{error}</p>}
-    <div className="dialog-actions wide"><button type="button" className="button secondary" disabled={working} onClick={close}>Cancel</button><button className="button primary" disabled={working}>{working ? 'Saving…' : invoice ? 'Save changes' : 'Save bill'}</button></div>
-  </form></Dialog>
-}
-
-function BillDetail({ invoice, client, admin, close, edit, call }) {
+function BillDetail({ invoice, client, names, quotation, project, admin, close, edit, call }) {
   const [mode, setMode] = useState('')
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -50,12 +22,15 @@ function BillDetail({ invoice, client, admin, close, edit, call }) {
     try { await action(); setMode('') } catch (problem) { setError(problem.message) } finally { setWorking(false) }
   }
   const whatsapp = whatsappLink(client?.phone, message)
-  return <Dialog title={invoice.title} context={(client?.title || 'Deleted client') + ' · Bill ' + invoice.number} status={billStatus(invoice, today())} close={close} busy={working} className="cp-form"><div className="detail-body cp-detail">
+  return <Dialog title={invoice.title} context={names + ' · Invoice ' + invoice.number} status={billStatus(invoice, today())} close={close} busy={working} className="cp-form"><div className="detail-body cp-detail">
     <dl className="cp-facts"><div><dt>Total</dt><dd>{amount(invoice.amount)}</dd></div><div><dt>Paid</dt><dd>{amount(billPaid(invoice))}</dd></div><div><dt>Balance</dt><dd>{amount(balance)}</dd></div>
-      <div><dt>Bill date</dt><dd>{formatDate(invoice.invoiceDate)}</dd></div><div><dt>Due date</dt><dd>{formatDate(invoice.date)}</dd></div></dl>
+      {invoice.billTo?.name && <div><dt>Billed to</dt><dd>{invoice.billTo.name}</dd></div>}
+      {project && <div><dt>Project</dt><dd>{project.title}</dd></div>}
+      {quotation && <div><dt>From quotation</dt><dd>{quotation.number}</dd></div>}
+      <div><dt>Invoice date</dt><dd>{formatDate(invoice.invoiceDate)}</dd></div><div><dt>Due date</dt><dd>{formatDate(invoice.date)}</dd></div></dl>
     {!mode && <div className="ci-actions">{balance > 0 && <><button type="button" className="button primary" onClick={() => { setError(''); setMessage(defaultReminder(invoice)); setMode('remind') }}><BellRing size={16} />Send reminder</button>
       <button type="button" className="button secondary" onClick={() => { setError(''); setMode('pay') }}><Wallet size={16} />Record payment</button></>}
-      <a className="button secondary" href={'/api' + path + '/' + invoice._id + '/pdf'} target="_blank" rel="noopener noreferrer"><Download size={15} />PDF</a>
+      <a className="button secondary" href={'/api' + path + '/' + invoice._id + '/pdf'} target="_blank" rel="noopener noreferrer"><Printer size={15} />Print or save PDF</a>
       <button type="button" className="button secondary" onClick={edit}><Pencil size={15} />Edit</button></div>}
     {mode === 'remind' && <form className="ci-section" onSubmit={event => { event.preventDefault(); void run(() => call('POST', '/reminders', { message })) }}>
       <label className="ci-section"><strong>Reminder message</strong><textarea rows={3} required minLength={5} maxLength={1000} value={message} onChange={event => setMessage(event.target.value)} /></label>
@@ -73,55 +48,78 @@ function BillDetail({ invoice, client, admin, close, edit, call }) {
       {mode === payment._id && <button type="button" className="text-button" onClick={() => run(() => call('DELETE', '/payments/' + payment._id))}>Confirm removal</button>}</li>)}</ul></section>}
     {invoice.reminders.length > 0 && <section className="ci-section"><h3>Reminders sent</h3><ul className="ci-log">{[...invoice.reminders].reverse().map(reminder => <li key={reminder._id}><span>{reminder.message}<small>{formatDate(reminder.at)} by {reminder.actor}{reminder.emailed ? ', also emailed' : ''}</small></span></li>)}</ul></section>}
     {invoice.notes && <section className="ci-section"><h3>Note for the client</h3><p className="cc-caption">{invoice.notes}</p></section>}
-    {admin && <div className="dialog-actions">{mode === 'delete' ? <><span className="cc-confirm">Delete this bill, its payments and reminders?</span><button type="button" className="button secondary" onClick={() => setMode('')}>Keep</button>
-      <button type="button" className="button project-delete-confirm" disabled={working} onClick={() => run(() => call('DELETE', ''))}>Delete</button></> : <button type="button" className="button secondary" onClick={() => setMode('delete')}><Trash2 size={15} />Delete bill</button>}</div>}
+    {admin && <div className="dialog-actions">{mode === 'delete' ? <><span className="cc-confirm">Delete this invoice, its payments and reminders?</span><button type="button" className="button secondary" onClick={() => setMode('')}>Keep</button>
+      <button type="button" className="button project-delete-confirm" disabled={working} onClick={() => run(() => call('DELETE', ''))}>Delete</button></> : <button type="button" className="button secondary" onClick={() => setMode('delete')}><Trash2 size={15} />Delete invoice</button>}</div>}
   </div></Dialog>
 }
 
+// Invoices for agreed work, quotations for proposals, and projects that group both.
 export function ClientInvoices({ user }) {
+  const [tab, setTab] = useState('invoices')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [client, setClient] = useState('')
   const [status, setStatus] = useState('')
+  const [project, setProject] = useState('')
   const [dialog, setDialog] = useState(null)
   const load = useCallback(async () => { try { setData(await api(path)); setError('') } catch (problem) { setError(problem.message) } }, [])
   useEffect(() => { void load() }, [load])
   const now = today()
-  const clients = data?.clients || []
-  const list = (data?.invoices || []).filter(invoice => !client || invoice.client === client)
-  const visible = list.filter(invoice => !status || billStatus(invoice, now) === status)
+  const clients = data?.clients || [], profiles = data?.profiles || []
+  const nameOf = id => clients.find(value => value._id === id)?.title || 'Deleted client'
+  const profileOf = id => profiles.find(profile => profile.clients.includes(id))
+  // Clients billed through the same company share its bills.
+  const namesOf = id => (profileOf(id)?.clients || [id]).map(nameOf).join(', ')
+  const list = (data?.invoices || []).filter(invoice => !client || invoice.client === client || profileOf(client)?.clients.includes(invoice.client))
+  const projectOf = id => data.projects.find(item => item._id === id)
+  const visible = list.filter(invoice => (!project || invoice.project === project) && (!status || billStatus(invoice, now) === status))
   const total = rows => rows.reduce((sum, invoice) => sum + billBalance(invoice), 0)
   const overdue = list.filter(invoice => billStatus(invoice, now) === 'Overdue')
   const selected = data?.invoices.find(invoice => invoice._id === dialog?.id)
-  const nameOf = id => clients.find(value => value._id === id)?.title || 'Deleted client'
+  const open = value => { setNotice(''); setDialog(value) }
+  const close = () => setDialog(null)
   async function call(method, suffix, body = {}) {
     try { await api(path + '/' + selected._id + suffix, method, { ...body, version: selected.updatedAt }) }
     catch (problem) { await load(); throw problem }
     if (method === 'DELETE' && !suffix) setDialog(null)
-    if (suffix === '/reminders') setNotice('Reminder sent to ' + nameOf(selected.client) + '.')
+    if (suffix === '/reminders') setNotice('Reminder sent to ' + namesOf(selected.client) + '.')
     await load()
   }
   async function save(values) {
     if (selected) await api(path + '/' + selected._id, 'PATCH', { ...values, version: selected.updatedAt })
     else await api(path, 'POST', values)
     await load()
-    setNotice(selected ? 'Bill updated.' : 'Bill saved. ' + (clients.find(value => value._id === values.client)?.hasLogin ? 'The client can see it now.' : 'The client will see it once they have a login.'))
-    setDialog(selected ? { id: selected._id } : null)
+    setNotice(selected ? 'Invoice updated.' : 'Invoice saved. ' + (clients.find(value => value._id === values.client)?.hasLogin ? 'The client can see it now.' : 'The client will see it once they have a login.'))
+    back()
   }
+  // Forms opened from a project or an invoice return to it.
+  const back = () => setDialog(dialog?.from ? { project: dialog.from } : dialog?.id ? { id: dialog.id } : null)
+  async function finish(message) { await load(); setDialog(null); setNotice(message) }
   return <>
-    <div className="page-head"><div><h1>Client bills</h1><p>Bill your clients, record what they pay and send reminders.</p></div>
-      <button type="button" className="button primary" disabled={!data} onClick={() => { setNotice(''); setDialog({ form: true }) }}><Plus size={17} />New bill</button></div>
+    <div className="page-head"><div><h1>Invoices & quotations</h1><p>{tab === 'invoices' ? 'Invoice your clients, record what they pay and send reminders.' : tab === 'projects' ? 'Keep all invoices and quotations of one event or job together.' : 'Send a price for new work, then turn it into an invoice when it is accepted.'}</p></div>
+      {tab === 'quotations' ? <button type="button" className="button primary" disabled={!data} onClick={() => open({ quote: 'new' })}><Plus size={17} />New quotation</button>
+        : tab === 'projects' ? <button type="button" className="button primary" disabled={!data} onClick={() => open({ project: 'new' })}><Plus size={17} />New project</button> : <div className="ci-actions"><button type="button" className="button secondary" disabled={!data} onClick={() => open({ monthly: true })}><CalendarPlus size={17} />Create monthly invoices</button>
+        <button type="button" className="button primary" disabled={!data} onClick={() => open({ form: true })}><Plus size={17} />New invoice</button></div>}</div>
+    <div className="cp-filter" role="group" aria-label="Section">{[['invoices', 'Invoices', data?.invoices.length], ['quotations', 'Quotations', data?.quotations.length], ['projects', 'Projects', data?.projects.length]].map(([value, label, number]) =>
+      <button type="button" key={value} aria-pressed={tab === value} onClick={() => { setTab(value); setNotice('') }}>{label} <span>{number}</span></button>)}</div>
     {error && <div className="error" role="alert">{error} <button type="button" className="text-button" onClick={load}>Retry</button></div>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
-    {data && <div className="ci-totals"><div><span>To receive</span><strong>{amount(total(list))}</strong></div><div className={overdue.length ? 'overdue' : ''}><span>Overdue</span><strong>{amount(total(overdue))}</strong></div></div>}
-    <section className="panel"><div className="toolbar"><select aria-label="Filter by client" value={client} onChange={event => setClient(event.target.value)}><option value="">All clients</option>{clients.map(value => <option key={value._id} value={value._id}>{value.title}</option>)}</select>
-      <select aria-label="Filter by status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['Unpaid', 'Partially paid', 'Overdue', 'Paid'].map(value => <option key={value}>{value}</option>)}</select></div>
-      {!data ? !error && <div className="empty" role="status">Loading bills…</div> : visible.length ? <ul className="cp-list">{visible.map(invoice => <li key={invoice._id}><button type="button" onClick={() => { setNotice(''); setDialog({ id: invoice._id }) }}>
-        <span className="cp-main"><strong>{nameOf(invoice.client)}</strong><small>{invoice.title} · Bill {invoice.number}</small></span>
-        <span className="cp-amount"><strong>{amount(billBalance(invoice) || invoice.amount)}</strong><small>{billBalance(invoice) > 0 ? 'Due ' + formatDate(invoice.date) : 'Paid in full'}</small></span><Badge status={billStatus(invoice, now)} /></button></li>)}</ul>
-        : <Empty title={list.length ? 'No matching bills' : 'No client bills yet'} text={list.length ? '' : 'Select New bill to add the first one.'} />}</section>
-    {dialog?.form && (!dialog.id || selected) && <BillForm invoice={selected} clients={clients} save={save} close={() => setDialog(dialog.id ? { id: dialog.id } : null)} />}
-    {selected && !dialog.form && <BillDetail key={selected._id} invoice={selected} client={clients.find(value => value._id === selected.client)} admin={user.role === 'admin'} close={() => setDialog(null)} edit={() => setDialog({ id: selected._id, form: true })} call={call} />}
+    {!data ? !error && <section className="panel"><div className="empty" role="status">Loading…</div></section> : tab === 'quotations' ? <QuotationList data={data} nameOf={nameOf} open={id => open({ quote: id })} />
+      : tab === 'projects' ? <ProjectList data={data} namesOf={namesOf} open={id => open({ project: id })} /> : <>
+      <div className="ci-totals"><div><span>To receive</span><strong>{amount(total(list))}</strong></div><div className={overdue.length ? 'overdue' : ''}><span>Overdue</span><strong>{amount(total(overdue))}</strong></div></div>
+      <section className="panel"><div className="toolbar"><select aria-label="Filter by client" value={client} onChange={event => setClient(event.target.value)}><option value="">All clients</option>{clients.map(value => <option key={value._id} value={value._id}>{value.title}</option>)}</select>
+        <select aria-label="Filter by status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['Unpaid', 'Partially paid', 'Overdue', 'Paid'].map(value => <option key={value}>{value}</option>)}</select>
+        {data.projects.length > 0 && <select aria-label="Filter by project" value={project} onChange={event => setProject(event.target.value)}><option value="">All projects</option>{data.projects.map(value => <option key={value._id} value={value._id}>{value.title}</option>)}</select>}</div>
+        {visible.length ? <ul className="cp-list">{visible.map(invoice => <li key={invoice._id}><button type="button" onClick={() => open({ id: invoice._id })}>
+          <span className="cp-main"><strong>{namesOf(invoice.client)}</strong><small>{invoice.number}{invoice.billTo?.name && ' · ' + invoice.billTo.name} · {formatDate(invoice.invoiceDate)}{invoice.project && ' · ' + (projectOf(invoice.project)?.title || '')}</small></span>
+          <span className="cp-amount"><strong>{amount(billBalance(invoice) || invoice.amount)}</strong><small>{billBalance(invoice) > 0 ? 'Due ' + formatDate(invoice.date) : 'Paid in full'}</small></span><Badge status={billStatus(invoice, now)} /></button></li>)}</ul>
+          : <Empty title={list.length ? 'No matching invoices' : 'No invoices yet'} text={list.length ? '' : 'Select New invoice, or import your existing invoices in Billing settings.'} />}</section></>}
+    {dialog?.form && (!dialog.id || selected) && <InvoiceForm invoice={selected} project={projectOf(dialog.from)} data={data} save={save} close={back} />}
+    {selected && !dialog.form && <BillDetail key={selected._id} invoice={selected} names={namesOf(selected.client)} quotation={data.quotations.find(value => value.invoice === selected._id)} project={projectOf(selected.project)} client={clients.find(value => value._id === selected.client)} admin={user.role === 'admin'} close={dialog.from ? back : close} edit={() => setDialog({ id: selected._id, form: true })} call={call} />}
+    {dialog?.quote && <QuotationDialogs key={dialog.quote} id={dialog.quote} project={projectOf(dialog.from)} data={data} nameOf={nameOf} admin={user.role === 'admin'} reload={load} close={back} openInvoice={id => { setTab('invoices'); setDialog({ id }) }} notify={setNotice} />}
+    {dialog?.project && <ProjectDialogs key={dialog.project} id={dialog.project} data={data} namesOf={namesOf} reload={load} close={close} notify={setNotice} open={setDialog} />}
+    {dialog?.monthly && <MonthlyDialog data={data} nameOf={nameOf} close={close} addDetails={() => { location.hash = 'billing-settings' }}
+      save={async values => { const { numbers } = await api('/client-billing/monthly', 'POST', values); await finish(numbers.length === 1 ? numbers[0] + ' was created.' : numbers.length + ' invoices were created: ' + numbers[0] + ' to ' + numbers.at(-1) + '.') }} />}
   </>
 }

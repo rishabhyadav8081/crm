@@ -12,7 +12,7 @@ export function Team({ team, user, go }) {
     <section className="panel team-list">
       {[...team].sort(latestFirst).map((person, index) => <div className="team-row" key={person._id}>
         <span className="team-avatar"><RowNumber index={index} /><Avatar person={person} /></span>
-        <div className="team-row-info"><strong>{person.name}</strong><p>{person.email}</p>
+        <div className="team-row-info"><strong>{person.name}</strong><p>{person.email || person.username}</p>
           {person.role !== 'admin' && <span className={'team-specialty' + (specialtyLabel(person.specialty) === adminDecidesSpecialty ? ' pending' : '')}>{specialtyLabel(person.specialty)}</span>}
           {person.phone && <p>{person.phone}</p>}{person.bio && <p>{person.bio}</p>}
         </div>

@@ -112,7 +112,7 @@ export function Profile({ user, close, saved, onLogout }) {
   </Dialog>
   if (view === 'logout') return <Dialog title="Log out?" className="profile-dialog" close={() => switchView('details')} busy={busy}>
     <div className="profile-content profile-security">
-      <section className="profile-photo"><Avatar person={user} /><div className="profile-photo-details"><h3>{user.name}</h3><p>{user.email}</p></div></section>
+      <section className="profile-photo"><Avatar person={user} /><div className="profile-photo-details"><h3>{user.name}</h3><p>{user.username || user.email}</p></div></section>
       <p>Are you sure you want to log out of this device?</p>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
@@ -128,7 +128,7 @@ export function Profile({ user, close, saved, onLogout }) {
           <Avatar person={user} source={photo} />
           <div className="profile-photo-details">
             <h3 id="profile-photo-title">{user.name}</h3>
-            <p>{accessLabel(user)} · {user.email}</p>
+            <p>{accessLabel(user)} · {user.username || user.email}</p>
             <p>JPG, PNG or WebP, up to 10 MB.</p>
             <input hidden ref={fileInput} type="file" aria-label="Profile photo" accept="image/jpeg,image/png,image/webp"
               disabled={busy} onChange={choose} />
@@ -147,8 +147,8 @@ export function Profile({ user, close, saved, onLogout }) {
           <label>Job title<span className="profile-input-icon">
             <input value={specialtyLabel(user.specialty)} readOnly /><LockKeyhole size={14} aria-hidden="true" />
           </span><small>Managed by your admin</small></label>
-          <label>Work email<span className="profile-input-icon">
-            <input type="email" value={user.email || ''} readOnly /><LockKeyhole size={14} aria-hidden="true" />
+          <label>{user.username ? 'Username' : 'Work email'}<span className="profile-input-icon">
+            <input type="text" value={user.username || user.email || ''} readOnly /><LockKeyhole size={14} aria-hidden="true" />
           </span></label>
           <label><span>Phone <small>optional</small></span>
             <input name="phone" type="tel" autoComplete="tel" placeholder="Add a phone number" maxLength={30} defaultValue={user.phone} />

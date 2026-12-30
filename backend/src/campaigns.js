@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { accountsAccess, administrator, must } from './access.js'
 import { CampaignPlan, records } from './db.js'
+import { readSettings } from './billing-settings.js'
 import { streamCampaignPdf } from './campaign-pdf.js'
 import { campaignPdfFilename } from '../../shared/campaign-pdf.js'
 import { campaignCategories } from '../../shared/campaigns.js'
@@ -43,8 +44,9 @@ export function mountCampaigns(app) {
   app.get(path + '/:id/pdf', async (req, res) => {
     const plan = await CampaignPlan.findById(id.parse(req.params.id)).lean()
     must(plan, 404, 'Campaign plan not found.')
+    const { company } = await readSettings()
     res.attachment(campaignPdfFilename(plan))
-    streamCampaignPdf(res, plan)
+    streamCampaignPdf(res, plan, company)
   })
   app.post(path, async (req, res) => {
     res.status(201).json(await CampaignPlan.create(withResourceIds(planDetails.parse(req.body))))

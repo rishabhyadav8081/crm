@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, BellRing, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Download, House, Images, Layers, Play, Plus, ReceiptText } from 'lucide-react'
+import { ArrowRight, BellRing, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, House, Images, Layers, Play, Plus, Printer, ReceiptText } from 'lucide-react'
 import { postingSummary, previewType } from '../../shared/content-calendar.js'
+import { projectTotals } from '../../shared/client-billing.js'
 import { openStages } from '../../shared/client-portal.js'
 import { billBalance, billPaid, billStatus } from '../../shared/workspace.js'
+import { ProjectFigures } from './BillingProjects.jsx'
 import { ContentCalendarGrid } from './ContentCalendarGrid.jsx'
 import { MediaCollage, MediaGallery, MediaThumb } from './ContentMedia.jsx'
 import { calendarPath } from './content-upload.js'
@@ -194,17 +196,22 @@ function Bills({ data }) {
   const paid = data.invoices.filter(invoice => billBalance(invoice) <= 0)
   const overdue = due.filter(invoice => invoice.date < now)
   const total = list => amount(list.reduce((sum, invoice) => sum + billBalance(invoice), 0))
-  const row = invoice => <li key={invoice._id}><div className="cp-bill"><div className="cp-main"><strong>{invoice.title}</strong><small>Bill {invoice.number} · {formatDate(invoice.invoiceDate)}</small></div>
+  const projects = data.projects.map(project => ({ ...project, ...projectTotals(project, data.invoices) })).filter(project => project.invoices.length)
+  const row = invoice => <li key={invoice._id}><div className="cp-bill"><div className="cp-main"><strong>{invoice.title}</strong><small>Bill {invoice.number} · {formatDate(invoice.invoiceDate)}{invoice.project && ' · ' + (projects.find(project => project._id === invoice.project)?.title || '')}</small></div>
     <div className="cp-amount"><strong>{amount(invoice.amount)}</strong><small className={billStatus(invoice, now) === 'Overdue' ? 'overdue' : ''}>{billBalance(invoice) > 0
       ? (billPaid(invoice) ? amount(billBalance(invoice)) + ' left, due ' : 'Due ') + formatDate(invoice.date) : 'Paid ' + formatDate(invoice.payments.map(payment => payment.date).sort().at(-1))}</small></div>
     <Badge status={billStatus(invoice, now)} />
-    <a className="button secondary" href={'/api/client-portal/invoices/' + invoice._id + '/pdf'} target="_blank" rel="noopener noreferrer" aria-label={'Download bill ' + invoice.number}><Download size={15} />PDF</a></div>
+    <a className="button secondary" href={'/api/client-portal/invoices/' + invoice._id + '/pdf'} target="_blank" rel="noopener noreferrer" aria-label={'Print or download bill ' + invoice.number}><Printer size={15} />Print</a></div>
     {invoice.notes && <p className="cp-notes">{invoice.notes}</p>}
     {billBalance(invoice) > 0 && invoice.reminder && <p className="cp-notes cp-notice"><BellRing size={15} aria-hidden="true" /><span>{invoice.reminder.message} <small>Sent {formatDate(invoice.reminder.at)}</small></span></p>}
     {invoice.payments.length > 0 && <details><summary>Payments ({invoice.payments.length})</summary><ul className="cp-payments">{invoice.payments.map(payment => <li key={payment._id}>
       <span>{formatDate(payment.date)} · {payment.method}{payment.reference && ' · ' + payment.reference}</span><strong>{amount(payment.amount)}</strong></li>)}</ul></details>}</li>
   return <><div className="cp-head"><div><h1>Bills</h1><p>What is due, what you have paid and a copy of every bill.</p></div></div>
     {due.length > 0 && <div className="cp-due"><div><span>Total due</span><strong>{total(due)}</strong></div>{overdue.length > 0 && <div className="overdue"><span>Overdue</span><strong>{total(overdue)}</strong></div>}</div>}
+    {projects.length > 0 && <section className="panel"><div className="cp-section"><h2>Projects</h2></div><ul className="cp-bills">{projects.map(project => <li key={project._id}>
+      <div className="cp-main"><strong>{project.title}</strong><small>{count(project.invoices.length, 'bill')}{project.date && ' · ' + formatDate(project.date)}</small></div>
+      <ProjectFigures totals={project} />
+      <details><summary>Bills in this project</summary><ul className="cp-payments">{project.invoices.map(invoice => <li key={invoice._id}><span>{invoice.number} · {invoice.title}</span><strong>{amount(invoice.amount)}</strong></li>)}</ul></details></li>)}</ul></section>}
     {data.invoices.length ? <>{due.length > 0 && <section className="panel"><div className="cp-section"><h2>To pay</h2></div><ul className="cp-bills">{due.map(row)}</ul></section>}
       {paid.length > 0 && <section className="panel"><div className="cp-section"><h2>Paid</h2></div><ul className="cp-bills">{paid.map(row)}</ul></section>}</>
       : <section className="panel"><Empty title="No bills yet" /></section>}</>

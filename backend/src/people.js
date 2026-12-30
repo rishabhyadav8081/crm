@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs'
+import { randomInt } from 'node:crypto'
 import { z } from 'zod'
 import { accessOf, duties, grantableAccess, managesPeople, roleLabel, sortAccess } from '../../shared/workspace.js'
 import { administrator, must } from './access.js'
@@ -11,12 +12,28 @@ const roleInput = z.object({
   duty: z.enum(Object.keys(duties)).default('general')
 }).strict()
 const jobRoles = z.array(id).min(1, 'Select at least one role.').max(8).transform(values => [...new Set(values)])
-const userInput = credentials.extend({
+const username = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,29}$/, 'Use 3 to 30 letters, numbers, dots or dashes for the username.')
+const optional = input => input.or(z.literal('')).default('')
+const newPassword = passwordInput.refine(value => value.length >= 8, 'Use at least 8 characters.')
+const needsLogin = [value => value.email || value.username, 'Enter an email or a username.']
+const userFields = credentials.extend({
+  email: optional(credentials.shape.email), username: optional(username),
   name: z.string().trim().min(2).max(80), jobRoles, client: id.or(z.literal('')).default(''), active: z.boolean().default(true),
-  password: passwordInput.refine(value => value.length >= 8, 'Use at least 8 characters.')
+  password: newPassword
 }).strict()
+const userInput = userFields.refine(...needsLogin)
+// Someone who signs in with a username alone has it in both fields.
+const loginData = ({ email, username: name }) => ({ email: email || name, ...(name ? { username: name } : {}) })
+const teamInput = z.object({ people: z.array(userFields.pick({ name: true, email: true, username: true, jobRoles: true })
+  .extend({ password: optional(newPassword), account: optional(id) }).refine(...needsLogin)).min(1).max(30)
+  .refine(people => ['email', 'username'].every(key => { const used = people.map(person => person[key]).filter(Boolean); return new Set(used).size === used.length }),
+    'Two people have the same username or email.') }).strict()
+// Leaves out letters and numbers that are easy to mix up when someone types them.
+const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const temporaryPassword = () => Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join('')
 const userChange = z.object({
-  name: z.string().trim().min(2).max(80), jobRoles: jobRoles.optional(), client: id.or(z.literal('')).default(''), active: z.boolean()
+  name: z.string().trim().min(2).max(80), jobRoles: jobRoles.optional(), client: id.or(z.literal('')).default(''), active: z.boolean(),
+  username: username.optional(), password: newPassword.optional()
 }).strict()
 const keyOf = name => name.toLowerCase().replace(/\s+/g, ' ')
 // Only staff roles have a kind of work. Other access levels are not part of production.
@@ -112,29 +129,58 @@ export function mountPeople(app) {
   })
 
   app.post('/api/people/users', async (req, res) => {
-    const { jobRoles, client, password, ...data } = userInput.parse(req.body)
+    const { jobRoles, client, password, email, username: login, ...data } = userInput.parse(req.body)
     const roles = assigned(await chosenRoles(req.user, jobRoles))
-    const user = { ...data, ...roles, client: await clientFor(roles.role, client), password: await bcrypt.hash(password, 12) }
+    const user = { ...data, ...loginData({ email, username: login }), ...roles, client: await clientFor(roles.role, client), password: await bcrypt.hash(password, 12) }
     // Creating an account must never replace the session of the person creating it.
     try { res.status(201).json(safeUser(await User.create(user))) }
-    catch (error) { duplicate(error, 'An account with this email already exists.') }
+    catch (error) { duplicate(error, 'An account with this email or username already exists.') }
+  })
+  // Saves everyone or no one. Passwords are returned once and only their hashes are kept.
+  // `account` is someone who already signs in: they get the roles, and also the username and password when given.
+  app.post('/api/people/team', async (req, res) => {
+    const { people } = teamInput.parse(req.body)
+    const saved = [], changes = []
+    for (const { name, account, jobRoles, password: chosen, ...login } of people) {
+      const roles = assigned(await chosenRoles(req.user, jobRoles))
+      must(roles.role !== 'client', 422, 'Add client accounts one at a time.')
+      must(!account || administrator(req.user), 403, 'Only an administrator can change accounts that already exist.')
+      const password = chosen || (account ? '' : temporaryPassword())
+      saved.push({ name, email: login.email, username: login.username, password })
+      changes.push({ account, data: { ...roles, client: '', active: true, ...(password ? { password: await bcrypt.hash(password, 12) } : {}),
+        ...(account ? login.username ? { username: login.username } : {} : { name, ...loginData(login) }) } })
+    }
+    try {
+      await User.db.transaction(async session => {
+        for (const { account, data } of changes) {
+          if (!account) { await User.create([data], { session }); continue }
+          const changed = await User.updateOne({ _id: account, role: { $nin: ['admin', 'client'] }, deletedAt: null }, { $set: data }, { session })
+          must(changed.matchedCount, 409, 'An account in this list changed. Refresh and try again.')
+          if (data.password) await Session.deleteMany({ user: account }, { session })
+        }
+      })
+    } catch (error) { duplicate(error, 'Another account already uses one of these usernames or emails.') }
+    res.status(201).set('Cache-Control', 'no-store').json(saved)
   })
   app.patch('/api/people/users/:id', async (req, res) => {
     const userId = id.parse(req.params.id)
-    const { jobRoles, client, ...data } = userChange.parse(req.body)
+    const { jobRoles, client, password, ...data } = userChange.parse(req.body)
     const current = await User.findOne({ _id: userId, deletedAt: null })
     must(current && current.role !== 'admin', 404, 'Editable user not found.')
+    must(!password || administrator(req.user), 403, 'Only an administrator can set a new password.')
     must(userId !== req.user.id, 403, 'You cannot change your own role or access.')
     must(administrator(req.user) || accessOf(current).every(access => grantableAccess(req.user).includes(access)), 403, 'Only an administrator can change this person.')
     const roles = jobRoles && assigned(await chosenRoles(req.user, jobRoles))
-    const changes = { ...data, ...roles, client: await clientFor(roles ? roles.role : current.role, client) }
+    // Keeps both fields the same for someone who has no email.
+    if (data.username && !current.email.includes('@')) data.email = data.username
+    const changes = { ...data, ...(password ? { password: await bcrypt.hash(password, 12) } : {}), ...roles, client: await clientFor(roles ? roles.role : current.role, client) }
     let saved
     try {
       // The current access is part of the filter, so two editors cannot override each other's change of access.
       saved = await User.findOneAndUpdate({ _id: userId, deletedAt: null, role: current.role }, { $set: changes }, { new: true, runValidators: true })
-    } catch (error) { duplicate(error, 'This change conflicts with another account.') }
+    } catch (error) { duplicate(error, 'Another account already uses this username.') }
     must(saved, 409, 'This person was changed by someone else. Refresh and try again.')
-    if (!saved.active) await Session.deleteMany({ user: userId })
+    if (!saved.active || password) await Session.deleteMany({ user: userId })
     res.json(safeUser(saved))
   })
 }

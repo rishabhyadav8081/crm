@@ -153,7 +153,7 @@ export function Badge({ status }) {
     Production: 'orange', Editing: 'purple', 'Manager review': 'blue', Complete: 'green', Completed: 'green',
     Pending: 'orange', Approved: 'green', Declined: 'red', Rejected: 'red', Unpaid: 'orange', 'Partially paid': 'blue', Paid: 'green',
     Active: 'green', Suspended: 'orange', Overdue: 'red', Resolved: 'green',
-    'Waiting for approval': 'orange', 'On hold': 'orange', Posted: 'green', 'Partly posted': 'blue', Scheduled: 'blue',
+    Sent: 'blue', Accepted: 'green', Expired: 'orange', Invoiced: 'purple', 'Waiting for approval': 'orange', 'On hold': 'orange', Posted: 'green', 'Partly posted': 'blue', Scheduled: 'blue',
     Blocked: 'red', Assigned: 'blue', 'In progress': 'purple', 'Open blocker': 'red', 'Needs your attention': 'red'
   }[status] || 'neutral'
   return <span className={'badge ' + color}><i />{status}</span>
@@ -282,7 +282,8 @@ export function Auth({ onLogin }) {
         <h2>{joining ? 'Join the workspace' : 'Welcome back'}</h2>
         <p>{joining ? 'Create an account to start using the workspace.' : 'Sign in to your Brands in House workspace.'}</p>
         {joining && <label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={80} /></label>}
-        <label>Work email<input name="email" type="email" placeholder="you@company.com" required autoComplete="email" /></label>
+        {joining ? <label>Work email<input name="email" type="email" placeholder="you@company.com" required autoComplete="email" /></label>
+          : <label>Username or email<input name="email" type="text" required maxLength={254} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false" /></label>}
         <div className="grid gap-[5px]">
           <label htmlFor={passwordId}>Password</label>
           <div className="relative">

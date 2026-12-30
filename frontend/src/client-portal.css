@@ -95,6 +95,7 @@
 .ci-log li { display: flex; align-items: center; gap: 10px; padding: 9px 13px; font-size: .87rem; }
 .ci-log li + li { border-top: 1px solid #f0e8e3; }
 .ci-log span { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.ci-log .badge { flex: none; }
 .ci-log small { display: block; color: #706260; }
 .ci-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ci-warning { padding: 11px 13px; border-radius: 9px; background: #fff1e2; color: #6b3310; font-size: .87rem; }
@@ -126,3 +127,55 @@
   .cp-summary button + button { border-top: 0; border-left: 1px solid #efe6e0; }
   .cp-media { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Client billing forms */
+
+.ci-form label { align-content: start; }
+.ci-form { width: min(720px, calc(100% - 24px)); }
+.ci-heading { margin-top: 8px; padding-top: 14px; border-top: 1px solid #eee5df; font-size: .98rem; font-weight: 700; }
+.form-grid .ci-check { display: flex; align-items: center; gap: 9px; }
+.form-grid .ci-check input, .form-grid .ci-clients input, .form-grid .ci-monthly input { flex: none; width: 17px; height: 17px; min-height: 0; margin: 0; }
+.ci-items { display: grid; gap: 12px; }
+.ci-items fieldset { display: grid; grid-template-columns: minmax(0, 1fr) 92px 82px 130px 38px; align-items: end; gap: 9px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.ci-items .text-button, .ci-remove { justify-self: start; display: inline-flex; align-items: center; gap: 5px; }
+.ci-remove { margin-right: auto; }
+.ci-items .icon-button:disabled { opacity: .35; }
+.ci-sum { display: grid; gap: 6px; justify-self: end; width: min(300px, 100%); margin: 0; font-size: .9rem; }
+.ci-sum div { display: flex; justify-content: space-between; gap: 16px; }
+.ci-sum dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ci-sum .ci-total { padding-top: 8px; border-top: 1px solid #e8ddd6; font-size: 1.08rem; font-weight: 700; }
+.ci-clients { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ci-clients legend { font-size: .86rem; font-weight: 660; }
+.ci-clients p { margin: 4px 0 10px; font-size: .85rem; }
+.ci-clients div { display: flex; flex-wrap: wrap; gap: 8px 18px; max-height: 190px; overflow: auto; }
+.form-grid .ci-clients label { display: flex; align-items: center; gap: 7px; overflow-wrap: anywhere; }
+.ci-monthly, .ci-import { margin: 0; padding: 0; list-style: none; border: 1px solid #eadfd8; border-radius: 10px; }
+.ci-monthly li + li, .ci-import li + li { border-top: 1px solid #f0e8e3; }
+.form-grid .ci-monthly label { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.ci-monthly-total { display: flex; justify-content: space-between; font-size: 1.02rem; color: #2d2221; }
+.ci-import li { display: grid; gap: 9px; padding: 13px 14px; }
+.form-grid .ci-import label { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; }
+.ci-import small { color: #706260; font-size: .82rem; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .ci-items fieldset { grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1.25fr) 38px; padding-bottom: 12px; border-bottom: 1px solid #f0e8e3; }
+  .ci-items .ci-description { grid-column: 1 / -1; }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ci-organisation { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 26px; padding: 18px; }
+.ci-organisation dd { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.ci-monthly-note { padding: 12px 18px; border-bottom: 1px solid #f1e9e4; font-size: .9rem; }
+.ci-monthly-note strong { color: #2d2221; }
+.ci-add { display: inline-flex; align-items: center; gap: 5px; color: var(--color-brand-700); font-size: .88rem; font-weight: 650; }
+.cp-list .ci-add svg { color: inherit; }
+.ci-status { display: flex; align-items: center; gap: 12px; font-size: .88rem; font-weight: 660; }
+.ci-items fieldset { align-items: start; }
+.ci-items .icon-button { margin-top: 24px; }
+.ci-figures { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0; }
+.ci-figures dt { font-size: .8rem; color: #706260; }
+.ci-figures dd { margin: 2px 0 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ci-figures .due dd, .cp-amount small.ci-due { color: #a32a1c; }
+.cp-amount small.ci-due { font-weight: 650; }
+.ci-progress { width: 100%; height: 7px; }
+.ci-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.ci-open:hover > span:first-child { color: var(--color-brand-700); }
+@media (max-width: 600px) { .ci-open { flex-wrap: wrap; gap: 5px 12px; } .ci-open > span:first-child { flex-basis: 100%; } }
