@@ -1,5 +1,5 @@
 // Public pages that Meta, Google, LinkedIn and X ask for. They need no sign-in and no scripts.
-const updated = '30 December 2026'
+const updated = '2 January 2027'
 const email = 'hello@brandsinhouse.com'
 const mail = '<a href="mailto:' + email + '">' + email + '</a>'
 const address = 'Brands in House, Eldeco Corporate Chamber-2, 6th Floor, Vibhuti Khand, Lucknow 226010, India'
@@ -7,6 +7,29 @@ const link = (url, text) => '<a href="' + url + '" rel="noopener noreferrer">' +
 const list = items => '<ul>' + items.map(item => '<li>' + item + '</li>').join('') + '</ul>'
 
 const pages = {
+  // The home page for Google's app review. It has to explain the app without a sign-in.
+  about: { title: 'Brands in House CRM', label: 'About', undated: true, body: `
+<p class="lead">The work app of Brands in House, a marketing agency in Lucknow, India. Our team uses it to plan, make, approve and publish content for our clients.</p>
+<h2>What it does</h2>
+${list([
+  '<strong>Plans the work:</strong> tasks, projects and shoots, with a person and a deadline for each.',
+  '<strong>Keeps finished files together:</strong> designers and editors upload pictures and videos for each client.',
+  '<strong>Gets approval:</strong> a manager or an admin checks each post before it goes out.',
+  '<strong>Publishes on time:</strong> approved posts go to the social media accounts that belong to the client.',
+  '<strong>Keeps clients informed:</strong> each client can see their own content calendar, contract and bills.'
+])}
+<h2>Who can use it</h2>
+<p>Our team and the clients we work for, by invitation. Clients can also connect their own accounts from a private link that we send them.</p>
+<h2>How it uses Google accounts</h2>
+<p>The CRM asks for Google access only when someone chooses to connect an account, on Google’s own page.</p>
+${list([
+  '<strong>Google Drive:</strong> an administrator of Brands in House connects our own Google account. The CRM uses it to save the files our team uploads in one folder, and to show and download those files in the CRM. It does not look through other files in that Drive.',
+  '<strong>YouTube:</strong> a channel’s owner or manager connects the channel. The CRM uses this to see the channel’s name, and to upload the videos, titles, descriptions and covers chosen for it.'
+])}
+<p>We do not sell this information, use it for advertising, or use it to train artificial intelligence models. Access can be removed at any time in ${link('https://myaccount.google.com/connections', 'your Google Account')}. Read more in our ${link('/privacy', 'privacy policy')} and ${link('/terms', 'terms of service')}.</p>
+<h2>Contact</h2>
+<p>${address}<br>${mail}</p>
+<p><a class="button" href="/">Sign in to the CRM</a></p>` },
   privacy: { title: 'Privacy policy', body: `
 <p>Brands in House is a marketing agency in Lucknow, India. We use our own CRM to plan our clients’ work and to publish content on their social media accounts. This policy explains what the CRM collects, why, and what you can ask us to do with it.</p>
 <h2>Who uses the CRM</h2>
@@ -16,6 +39,7 @@ ${list([
   '<strong>User details:</strong> name, email address, username, role, and a protected form of the password.',
   '<strong>Client and work details:</strong> contact and billing details, projects, tasks, invoices, and the files and descriptions prepared for publishing.',
   '<strong>Connected social media accounts:</strong> the account’s name, username, ID, profile picture address and profile link, and the access key the platform gives us. We never receive or store your social media password.',
+  '<strong>Our Google Drive connection:</strong> the email address of our own Google account and the access key Google gives us.',
   '<strong>Publishing records:</strong> what was posted, where and when, the link to the post, and any error the platform reported.'
 ])}
 <p>We do not collect private messages, follower lists or friends’ information through these connections.</p>
@@ -32,6 +56,7 @@ ${list([
 ${list([
   '<strong>Facebook and Instagram:</strong> we use Meta’s services to list the Pages and professional accounts you select and to publish to them. ' + link('https://www.facebook.com/privacy/policy/', 'Meta Privacy Policy') + '.',
   '<strong>YouTube:</strong> we use YouTube API Services to identify your channel and upload videos and covers. By connecting a channel you also agree to the ' + link('https://www.youtube.com/t/terms', 'YouTube Terms of Service') + ', and the ' + link('https://policies.google.com/privacy', 'Google Privacy Policy') + ' applies.',
+  '<strong>Google Drive:</strong> only an administrator of Brands in House connects this, with our own Google account. Google’s permission covers that account’s Drive, but the CRM uses it only to check its own folder, save the files our team uploads there, and show or download those files. It also reads the account’s email address and storage space, to show which account is connected and whether it is full.',
   '<strong>LinkedIn:</strong> we list the company Pages you manage and publish to them. ' + link('https://www.linkedin.com/legal/privacy-policy', 'LinkedIn Privacy Policy') + '.',
   '<strong>X:</strong> we identify your profile and publish posts to it. ' + link('https://x.com/en/privacy', 'X Privacy Policy') + '.'
 ])}
@@ -46,7 +71,7 @@ ${list([
 <h2>Cookies</h2>
 <p>The CRM uses one sign-in cookie that keeps you signed in. When you connect an account from a link we sent, another cookie protects that sign-in for up to 15 minutes. It does not use advertising or tracking cookies.</p>
 <h2>How we protect it</h2>
-<p>Connections to the CRM use HTTPS. Access keys for social media accounts are stored encrypted. Each person sees only what their role allows. No system is completely secure, so tell us at once if you think an account is at risk.</p>
+<p>Connections to the CRM use HTTPS. Access keys for connected accounts are stored encrypted. Each person sees only what their role allows. No system is completely secure, so tell us at once if you think an account is at risk.</p>
 <h2>How long we keep it</h2>
 <p>We keep a connected account’s details and access key until it is disconnected or you ask us to delete them. We keep project records while we work with a client and billing records for as long as the law requires.</p>
 <h2>Your choices</h2>
@@ -88,7 +113,7 @@ ${list([
 <h2>Remove access yourself</h2>
 ${list([
   '<strong>Facebook and Instagram:</strong> in Facebook, open Settings &amp; privacy, then Settings, then Business integrations. Choose BIH Cliping and select Remove.',
-  '<strong>YouTube:</strong> open ' + link('https://myaccount.google.com/connections', 'your Google Account connections') + ', choose our app and remove its access.',
+  '<strong>YouTube and Google Drive:</strong> open ' + link('https://myaccount.google.com/connections', 'your Google Account connections') + ', choose our app and remove its access.',
   '<strong>LinkedIn:</strong> open Settings &amp; Privacy, then Data privacy, then Permitted services, and remove our app.',
   '<strong>X:</strong> open Settings, then Security and account access, then Apps and sessions, then Connected apps, and remove our app.'
 ])}
@@ -96,12 +121,12 @@ ${list([
 <h2>Contact</h2>
 <p>${address}<br>${mail}</p>` }
 }
-const style = `*{box-sizing:border-box}body{margin:0;background:#f8f6f2;color:#2a1a1c;font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}header,main,footer{max-width:760px;margin:0 auto;padding:0 22px}header{padding-top:32px}header img{display:block;width:190px;height:auto;border-radius:6px}main{padding-top:30px}h1{margin:0;font-size:clamp(2rem,6vw,2.7rem);line-height:1.15;letter-spacing:-.03em}h2{margin:34px 0 8px;font-size:1.22rem}.date{margin:8px 0 24px;color:#706260;font-size:.93rem}li+li{margin-top:7px}ul,ol{padding-left:23px}a{color:#a63d16;overflow-wrap:anywhere}.button{display:inline-block;padding:13px 24px;border-radius:10px;background:#a63d16;color:#fff;font-weight:650;text-decoration:none}.choice{display:grid;width:100%;margin:10px 0;padding:14px 18px;border:1px solid #dccfc7;border-radius:12px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer}.choice:hover{border-color:#a63d16}.choice span{color:#706260;font-size:.9rem}footer{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:44px;padding-top:20px;padding-bottom:44px;border-top:1px solid #e5dbd4;font-size:.93rem}`
-export const publicPage = ({ title, body, date }) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | Brands in House</title><link rel="icon" href="/favicon.svg"><style>${style}</style></head><body><header><img src="/brands-in-house.webp" alt="Brands in House"></header><main><h1>${title}</h1>${date ? '<p class="date">Last updated ' + date + '</p>' : ''}${body}</main><footer>${Object.entries(pages).map(([path, entry]) => '<a href="/' + path + '">' + entry.title + '</a>').join('')}</footer></body></html>`
+const style = `*{box-sizing:border-box}body{margin:0;background:#f8f6f2;color:#2a1a1c;font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}header,main,footer{max-width:760px;margin:0 auto;padding:0 22px}header{padding-top:32px}header img{display:block;width:190px;height:auto;border-radius:6px}main{padding-top:30px}h1{margin:0;font-size:clamp(2rem,6vw,2.7rem);line-height:1.15;letter-spacing:-.03em}h2{margin:34px 0 8px;font-size:1.22rem}.date{margin:8px 0 24px;color:#706260;font-size:.93rem}.lead{margin:14px 0 0;font-size:1.15rem}li+li{margin-top:7px}ul,ol{padding-left:23px}a{color:#a63d16;overflow-wrap:anywhere}.button{display:inline-block;padding:13px 24px;border-radius:10px;background:#a63d16;color:#fff;font-weight:650;text-decoration:none}.choice{display:grid;width:100%;margin:10px 0;padding:14px 18px;border:1px solid #dccfc7;border-radius:12px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer}.choice:hover{border-color:#a63d16}.choice span{color:#706260;font-size:.9rem}footer{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:44px;padding-top:20px;padding-bottom:44px;border-top:1px solid #e5dbd4;font-size:.93rem}`
+export const publicPage = ({ title, body, date }) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title.startsWith('Brands in House') ? title : title + ' | Brands in House'}</title><link rel="icon" href="/favicon.svg"><style>${style}</style></head><body><header><img src="/brands-in-house.webp" alt="Brands in House"></header><main><h1>${title}</h1>${date ? '<p class="date">Last updated ' + date + '</p>' : ''}${body}</main><footer>${Object.entries(pages).map(([path, entry]) => '<a href="/' + path + '">' + (entry.label || entry.title) + '</a>').join('')}</footer></body></html>`
 
 export function mountPolicies(app) {
   for (const [path, entry] of Object.entries(pages)) {
-    const html = publicPage({ ...entry, date: updated })
+    const html = publicPage({ ...entry, date: entry.undated ? '' : updated })
     app.get('/' + path, (_req, res) => { res.set('Cache-Control', 'public, max-age=300').type('html').send(html) })
   }
 }
