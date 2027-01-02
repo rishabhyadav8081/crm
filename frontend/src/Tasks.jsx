@@ -1,5 +1,5 @@
 import { management } from '../../shared/workspace.js'
-import { assignsWork, duration, isCameraWorker, isLate, isRunning, needsFiles, taskKinds, taskStatuses as statuses, timeSpent } from '../../shared/work.js'
+import { assignsWork, duration, fileKinds, isCameraWorker, isLate, isRunning, needsFiles, taskKinds, taskStatuses as statuses, timeSpent } from '../../shared/work.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Flag, Pause, Pencil, Play, Plus, RefreshCw, Upload } from 'lucide-react'
@@ -38,7 +38,7 @@ function TaskContent({ task, reload }) {
   </section>
 }
 
-const contentKind = kind => ['graphic', 'story', 'video'].includes(kind)
+const contentKind = kind => fileKinds.includes(kind)
 export function TaskForm({ title = 'Assign task', task, defaults, clients, projects, team, close, save }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')

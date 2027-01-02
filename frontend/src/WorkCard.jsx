@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { Clapperboard, ClipboardList, Clock3, Image, Smartphone, Star } from 'lucide-react'
+import { Clapperboard, ClipboardList, Clock3, Film, Image, Smartphone, Star } from 'lucide-react'
 import { duration, isLate, isRunning, taskKinds, timeSpent } from '../../shared/work.js'
 import { formatDate } from './ui.jsx'
 
-export const taskIcons = { graphic: Image, story: Smartphone, video: Clapperboard, other: ClipboardList }
+export const taskIcons = { graphic: Image, story: Smartphone, reel: Film, video: Clapperboard, other: ClipboardList }
 export const clockLabel = time => {
   const [hour, minute] = (time || '23:59').split(':').map(Number)
   return (hour % 12 || 12) + (minute ? ':' + String(minute).padStart(2, '0') : '') + (hour < 12 ? ' am' : ' pm')

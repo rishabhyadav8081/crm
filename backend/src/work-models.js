@@ -6,7 +6,7 @@ const approval = { _id: false, role: String, by: String, name: String, at: Date 
 
 // Work a client gets every month, such as 12 creatives. `made` counts the tasks created in `month`.
 export const FixedWork = mongoose.model('FixedWork', new Schema({
-  client: String, kind: String, name: String, quantity: Number, assignee: String, time: String, active: Boolean,
+  client: String, kind: String, name: String, quantity: Number, setOf: Number, assignee: String, time: String, active: Boolean,
   startMonth: String, month: String, made: Number, owner: String
 }, timestamps))
 // Whether posts and payments need a manager and an admin, or one of them.
@@ -37,6 +37,9 @@ const payoutSchema = new Schema({
 }, { ...timestamps, optimisticConcurrency: true })
 payoutSchema.index({ user: 1, createdAt: -1 })
 export const Payout = mongoose.model('Payout', payoutSchema)
+// A client's signed contract. Every upload is kept, and the newest one is in force.
+export const ClientContract = mongoose.model('ClientContract', new Schema({ client: { type: String, unique: true }, start: String, end: String,
+  files: [{ name: String, url: String, fileId: String, at: Date, by: String, byName: String }] }, timestamps))
 export const Counter = mongoose.model('Counter', new Schema({ key: { type: String, unique: true }, value: Number }))
 
-export const workModels = [FixedWork, WorkSettings, Shoot, MediaFolder, Payout, Counter]
+export const workModels = [FixedWork, WorkSettings, Shoot, MediaFolder, Payout, Counter, ClientContract]

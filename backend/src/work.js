@@ -1,17 +1,18 @@
 import { z } from 'zod'
-import { approvalModes, assignsWork, isApproved, onlyCamera, personReport, spreadDates, taskKinds } from '../../shared/work.js'
+import { approvalModes, assignsWork, isApproved, onlyCamera, personReport, planLabel, spreadDates, taskKinds } from '../../shared/work.js'
 import { assignments } from '../../shared/workspace.js'
 import { administrator, management, must } from './access.js'
 import { CalendarItem } from './content-calendar-model.js'
 import { Task, User, records } from './db.js'
 import { clock, validateAssignees } from './tasks.js'
+import { runAutoBilling } from './client-billing.js'
 import { FixedWork, Payout, WorkSettings } from './work-models.js'
 import { finishApproval } from './content-review.js'
 import { todayIndia, workSettings } from './work-settings.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-const planInput = z.object({ client: id, kind: z.enum(Object.keys(taskKinds)), name: z.string().trim().max(60).default(''), quantity: z.number().int().min(1).max(100),
+const planInput = z.object({ client: id, kind: z.enum(Object.keys(taskKinds)), name: z.string().trim().max(60).default(''), quantity: z.number().int().min(1).max(100), setOf: z.number().int().min(1).max(20).default(1),
   assignee: id.or(z.literal('')).default(''), time: clock.default('18:00'), active: z.boolean().default(true), startMonth: monthInput }).strict()
 
 // Creates this month's fixed work. Safe to run at any time: a task that exists, or that someone deleted, is not created again.
@@ -25,9 +26,9 @@ export async function makeFixedWork(today = todayIndia()) {
     const person = plan.assignee && await User.findOne({ _id: plan.assignee, active: true, deletedAt: null }).select('name role access duties specialty').lean()
     const assignees = person && !onlyCamera(person) ? [plan.assignee] : []
     const dates = made ? spreadDates(month, plan.quantity - made, today) : spreadDates(month, plan.quantity, today)
-    const label = plan.name || taskKinds[plan.kind]
+    const label = planLabel(plan)
     const at = new Date()
-    const tasks = dates.map((deadline, index) => ({ title: (label + ' ' + (made + index + 1) + ' of ' + plan.quantity), description: '', deadline, time: plan.time, kind: plan.kind,
+    const tasks = dates.map((deadline, index) => ({ title: (label + ' ' + (made + index + 1) + ' of ' + plan.quantity), description: plan.kind === 'graphic' && plan.setOf > 1 ? 'A set of ' + plan.setOf + ' posts.' : '', deadline, time: plan.time, kind: plan.kind,
       client: plan.client, owner: plan.owner, assignees, status: 'Assigned', fixedKey: plan._id + ':' + month + ':' + (made + index + 1),
       activity: [{ kind: 'Assigned', text: 'Created from fixed monthly work', actor: plan.owner, actorName: 'CRM', at }] }))
     await Task.insertMany(tasks, { ordered: false }).catch(error => { if (error.code !== 11000) throw error })
@@ -37,7 +38,7 @@ export async function makeFixedWork(today = todayIndia()) {
 
 let timer
 export function startWork() {
-  const run = () => { makeFixedWork().catch(error => console.error('Fixed monthly work could not be created', error.code || error.name)) }
+  const run = () => { makeFixedWork().catch(error => console.error('Fixed monthly work could not be created', error.code || error.name)); runAutoBilling().catch(error => console.error('Automatic bills could not be created', error.code || error.name)) }
   timer ??= setInterval(run, 30 * 60_000)
   timer.unref()
   run()
@@ -99,6 +100,7 @@ export function mountWork(app) {
   app.use('/api/fixed-work', (req, _res, next) => { must(management(req.user), 403, 'Manager access is required.'); next() })
   async function checked(body) {
     const data = planInput.parse(body)
+    if (data.kind !== 'graphic') data.setOf = 1
     must(await records.clients.exists({ _id: data.client }), 422, 'Select a valid client.')
     if (data.assignee) await validateAssignees([data.assignee])
     return data

@@ -61,6 +61,18 @@ A role with the **Camera** type of work opens only My shoots, Drop box and My pa
 - Camera people make named folders and drop raw files. **Create task** turns a folder into a task, and its editor can download the files. **Duplicate** gives the same work to someone else.
 - **Shoots > Camera payments > Paid per shoot** makes a camera person a vendor. Their payment is entered when the shoot is marked done. **Withdraw** creates a purchase order up to the balance. After approval by a manager and an admin it becomes a vendor bill, and the balance follows the payments that Accounts records.
 
+## Client page
+
+**Clients** opens one page for each client, with everything about them:
+
+- **Details & login**: contact details, and the username for the client portal. An admin can select **Create logins** on the list to make a login for every client that has none. Passwords are shown once. **New password** replaces a forgotten one.
+- **Accounts**: billing company, GST, items, payment terms and bills. Only admins and people with Accounts see this. Choose **Automatically every month** and a bill date, and the CRM creates the bill on that day. A date that has already passed starts next month. A month that already has a monthly bill, or whose automatic bill was deleted, is left alone.
+- **Monthly content**: single creatives, creative sets, reels, videos and stories. The CRM creates these tasks every month.
+- **Social profiles**: the accounts that the calendar posts to.
+- **Contract**: the signed MoU. An admin uploads it, Accounts can read it, and the client sees the newest version in their portal. Managers cannot open it.
+
+People with Accounts who are not managers also see Clients, and can change details and billing.
+
 ## Client portal
 
 Create the login in **Users & roles** with the Client role and choose the client. The client then sees:

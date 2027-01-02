@@ -179,3 +179,5 @@
 .ci-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
 .ci-open:hover > span:first-child { color: var(--color-brand-700); }
 @media (max-width: 600px) { .ci-open { flex-wrap: wrap; gap: 5px 12px; } .ci-open > span:first-child { flex-basis: 100%; } }
+
+.form-grid .ci-auto { margin: 0; font-size: .84rem; color: #706260; }
