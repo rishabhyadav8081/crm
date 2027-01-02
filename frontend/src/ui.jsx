@@ -29,7 +29,7 @@ export async function api(path, method = 'GET', body = {}) {
       : response.status === 404 && data.error === 'Endpoint not found.'
         ? 'This CRM server is running an older API. Restart it from the CRM folder, then try again.'
         : data.error || 'Request failed.'
-    throw Object.assign(new Error(message), { status: response.status })
+    throw Object.assign(new Error(message), { status: response.status, setup: data.setup })
   }
   return data
 }

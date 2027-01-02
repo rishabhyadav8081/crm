@@ -64,7 +64,7 @@ A role with the **Camera** type of work opens only My shoots, Drop box and My pa
 ## Monthly creatives, bulk upload and transfers
 
 - **Combined tasks**: fixed monthly work can be one task for the whole month, such as 12 creatives, instead of 12 tasks. It shows how many files were sent, goes to review when all are there, and completes when all are approved. Reports still count every creative. **Work board > Fixed monthly > Combine them** changes existing creatives and stories. Tasks that someone started are left alone.
-- **Bulk upload**: in the task, the Drop box and the content box. Drop a ZIP or many files. Every folder in a ZIP becomes a set. Files can be rearranged into single posts, sets of any size, or sets made by hand, and linked to a combined task, one task for each post, or a project. The ZIP is opened in the browser, up to 200 files and 4 GB.
+- **Bulk upload**: in the task, the Drop box and the content box. Drop a ZIP or many files. Every folder in a ZIP becomes a set. Files can be rearranged into single posts, sets of any size, or sets made by hand, and linked to a combined task, one task for each post, or a project. The ZIP is opened in the browser, up to 200 files and 4 GB. Only what was sent counts as done. The rest stays open.
 - **Approve several**: managers and admins can look through all waiting posts and approve them together.
 - **Transfers**: anyone can ask to pass their own task, project stage or substage to someone else, with a reason. A manager or an admin approves or declines. It does not move before that. Managers and admins can transfer their own work directly.
 - **Instagram video with a creative as its cover**: when a picture is posted on its own, **Add video** lists the client's videos. Instagram gets the video as a reel with the creative as the cover, and other platforms get the creative. The video has to be approved before the posting time.
@@ -179,6 +179,8 @@ Managers see everything. Other staff see the content they added and the content 
 Filter the calendar by a client to see its content. Managers can also set that client's monthly video and graphic targets there.
 
 ## Google Drive handoff files
+
+If uploads stop, an admin sees the reason at the top of **Drop box**, such as an expired sign-in, a full Drive or a folder that is not shared. The server log has the answer from Google.
 
 On a project you currently own, open **Submit your step → Handoff files**. Attach an existing Google Drive file or folder with a descriptive name, or choose or drop multiple files to start uploading automatically when Drive is configured. Write the handoff note and pass the step. The next owner sees the links in the project and receives an in-app notice while the CRM is open. The links stay in the project's activity history.
 

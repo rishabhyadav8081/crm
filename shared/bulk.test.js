@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
 import test from 'node:test'
-import { byFolder, inSets, makeSet, singles, splitSet } from './bulk.js'
+import { byFolder, inSets, makeSet, mapToTasks, singles, splitSet } from './bulk.js'
 import { isHidden, readZip, unpack } from '../frontend/src/unzip.js'
 
 const files = paths => paths.map((path, key) => ({ key, path, name: path.split('/').pop() }))
@@ -41,4 +41,9 @@ test('explains a ZIP that is broken or has a password', async () => {
   await assert.rejects(readZip(new File(['not a zip'], 'x.zip')), /damaged/)
   const locked = zip([['a.png', 'x', false]], 1); await assert.rejects(unpack(locked, (await readZip(locked))[0]), /password/)
   const whole = zip([['a.png', 'abc', true]]); await assert.rejects(readZip(new File([whole.slice(0, whole.size - 30)], 'x.zip')), /damaged/)
+})
+test('each post completes one open task of its own type, and the rest stay open', () => {
+  const tasks = [{ _id: 's1', kind: 'story' }, { _id: 'g1', kind: 'graphic' }, { _id: 'g2', kind: 'graphic' }, { _id: 'r1', kind: 'reel' }, { _id: 'g3', kind: 'graphic' }]
+  assert.deepEqual(mapToTasks([{ files: [0] }, { files: [9] }, { files: [1, 2] }], tasks, key => key === 9), ['g1', 'r1', 'g2'])
+  assert.deepEqual(mapToTasks([{ files: [9] }, { files: [9] }], tasks, key => key === 9), ['r1', ''])
 })

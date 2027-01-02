@@ -2,7 +2,7 @@ import express from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { hasActiveProjectWork } from '../../shared/workspace.js'
-import { must } from './access.js'
+import { administrator, must } from './access.js'
 import { DriveUpload, records } from './db.js'
 
 const chunkSize = 4 * 1024 * 1024
@@ -23,6 +23,21 @@ function settings() {
   return { folderId, clientId, clientSecret, refreshToken,
     enabled: /^[\w-]+$/.test(folderId || '') && Boolean(clientId && clientSecret && refreshToken) }
 }
+// A problem that retrying cannot solve. The detail goes to the server log, never to the browser.
+const needsAdmin = (message, detail = '') => Object.assign(new Error(message), { status: 503, written: true, setup: true, detail })
+async function refusal(response) {
+  const answer = await response.json().catch(() => ({}))
+  const error = answer.error || {}, reason = typeof error === 'string' ? error : error.errors?.[0]?.reason || error.status || ''
+  return { reason, detail: [response.status, reason, error.message || answer.error_description].filter(Boolean).join(' ') }
+}
+async function driveRefused(response) {
+  const { reason, detail } = await refusal(response)
+  if (/storageQuota|teamDriveFileLimit/i.test(reason)) return needsAdmin('Google Drive is full. Free up space, or ask your admin to add storage.', detail)
+  if (response.status === 401) { token = null; return needsAdmin('Google Drive did not accept the CRM’s sign-in. An admin has to connect Drive again.', detail) }
+  if (response.status === 404) return needsAdmin('The CRM’s Google Drive folder was not found. An admin has to check the folder and its sharing.', detail)
+  if (/rateLimit|userRateLimit/i.test(reason) || response.status === 429 || response.status >= 500) return Object.assign(new Error('Google Drive is busy. Retry in a minute.'), { status: 503, written: true, detail })
+  return needsAdmin('Google Drive refused the upload. An admin has to check the Drive folder and its permissions.', detail)
+}
 async function googleToken(config) {
   if (token?.expires > Date.now()) return token.value
   tokenRequest ??= (async () => {
@@ -31,7 +46,12 @@ async function googleToken(config) {
       body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret,
         refresh_token: config.refreshToken, grant_type: 'refresh_token' })
     }).catch(() => null)
-    must(response?.ok, 503, 'Google Drive authorization failed. Ask your admin to check the Drive connection.')
+    must(response, 503, 'Google did not respond. Retry in a minute.')
+    if (!response.ok) {
+      const { reason, detail } = await refusal(response)
+      must(response.status < 500, 503, 'Google did not respond. Retry in a minute.')
+      throw needsAdmin(reason === 'invalid_grant' ? 'The CRM’s Google Drive sign-in has expired. An admin has to connect Drive again.' : 'Google did not accept the CRM’s Drive keys. An admin has to check them.', detail)
+    }
     const result = await response.json()
     must(result.access_token, 503, 'Google Drive did not return an access token.')
     token = { value: result.access_token, expires: Date.now() + (result.expires_in - 60) * 1000 }
@@ -104,8 +124,9 @@ export async function beginDriveUpload({ file, target, owner, nameFor, parent })
         'X-Upload-Content-Type': file.type, 'X-Upload-Content-Length': String(file.size) },
       body: JSON.stringify({ name, parents: [parent || config.folderId] })
     })
+    if (!response.ok) throw await driveRefused(response)
     const location = response.headers.get('location') || ''
-    must(response.ok && location.startsWith('https://www.googleapis.com/upload/drive/v3/files?'),
+    must(location.startsWith('https://www.googleapis.com/upload/drive/v3/files?'),
       503, 'Drive could not start the upload. Ask your admin to check the folder and its permissions.')
     session.url = location
     return { key }
@@ -157,6 +178,27 @@ export async function continueDriveUpload(req, { target, authorize, finish }) {
   } finally { session.busy = false }
 }
 
+// Checks the connection without saving anything. Returns what is wrong, or nothing.
+export async function checkDrive() {
+  const config = settings()
+  if (!config.enabled) return 'Google Drive is not connected. Files cannot be uploaded until its keys are set on the server.'
+  try {
+    const headers = { Authorization: 'Bearer ' + await googleToken(config) }
+    const response = await driveRequest('https://www.googleapis.com/drive/v3/files/' + config.folderId + '?supportsAllDrives=true&fields=capabilities(canAddChildren),trashed', { headers })
+    if (!response.ok) throw await driveRefused(response)
+    const folder = await response.json()
+    if (folder.trashed) return 'The CRM’s Google Drive folder is in the bin. Restore it in Drive.'
+    if (folder.capabilities?.canAddChildren === false) return 'The CRM’s Google account cannot add files to the Drive folder. Share the folder with it as an editor.'
+    const about = await driveRequest('https://www.googleapis.com/drive/v3/about?fields=storageQuota', { headers })
+    const { storageQuota: quota = {} } = about.ok ? await about.json() : {}
+    if (quota.limit && Number(quota.usage) >= Number(quota.limit)) return 'Google Drive is full. Free up space or add storage.'
+    return ''
+  } catch (error) {
+    if (!error.written) throw error
+    console.error('Drive check:', error.message, error.detail || '')
+    return error.message
+  }
+}
 export async function openDriveFile(fileId, range, signal) {
   const config = settings()
   must(config.enabled, 503, 'Google Drive is not connected. Ask your admin to check the Drive connection.')
@@ -210,6 +252,10 @@ export function mountDriveUploads(app) {
     const { enabled, folderId } = settings()
     res.json({ enabled, folderUrl: /^[\w-]+$/.test(folderId || '') ? 'https://drive.google.com/drive/folders/' + folderId : null,
       chunkSize })
+  })
+  app.get('/api/drive-check', async (req, res) => {
+    must(administrator(req.user), 403, 'Administrator access is required.')
+    res.json({ problem: await checkDrive() })
   })
   async function attached(req, { name, url, fileId }) {
     await DriveUpload.updateOne({ fileId }, { $setOnInsert: { target: 'project:' + req.params.id, owner: req.user.id } }, { upsert: true })

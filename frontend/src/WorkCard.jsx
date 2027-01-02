@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Clapperboard, ClipboardList, Clock3, Film, Image, Smartphone, Star } from 'lucide-react'
-import { duration, filesNeeded, isCombined, isLate, isOpen, isRunning, taskKinds, timeSpent } from '../../shared/work.js'
+import { duration, filesNeeded, isCombined, isLate, isOpen, isRunning, progressLabel, taskKinds, timeSpent } from '../../shared/work.js'
 import { formatDate } from './ui.jsx'
 import './bulk.css'
 
@@ -26,7 +26,7 @@ export function taskState(task, now) {
   return { key: 'new', label: '' }
 }
 // How far a combined task is.
-export const SentCount = ({ task }) => isCombined(task) && isOpen(task) ? <span className="wb-count"><span>{task.sent || 0} of {filesNeeded(task)} sent</span><progress max={filesNeeded(task)} value={task.sent || 0} aria-label="Files sent" /></span> : null
+export const SentCount = ({ task }) => isCombined(task) && isOpen(task) ? <span className="wb-count"><span>{progressLabel(task)}</span><progress max={filesNeeded(task)} value={task.sent || 0} aria-label="Work done" /></span> : null
 export function TaskCard({ task, clients, now, number, showDate, canArrange, open, setPriority, drag, className = '', dropProps }) {
   const Icon = taskIcons[task.kind] || ClipboardList
   const state = taskState(task, now)

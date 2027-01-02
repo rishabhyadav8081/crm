@@ -29,5 +29,14 @@ export function makeSet(groups, keys) {
   return [...rest.slice(0, before), set, ...rest.slice(before)].filter(group => group.files.length)
 }
 export const splitSet = (groups, index, names) => groups.flatMap((group, position) => position === index ? group.files.map(key => ({ files: [key], title: plain(names[key]) })) : [group])
-// Gives each post its own open task, in order.
-export const mapToTasks = (groups, tasks) => groups.map((_group, index) => tasks[index]?._id || '')
+// Gives each post its own open task of the right type, in order. Tasks without a post stay open, and extra posts get none.
+export function mapToTasks(groups, tasks, isVideo) {
+  const left = [...tasks]
+  return groups.map(group => {
+    for (const kind of isVideo(group.files[0]) ? ['reel', 'video'] : ['graphic', 'story']) {
+      const at = left.findIndex(task => task.kind === kind)
+      if (at >= 0) return left.splice(at, 1)[0]._id
+    }
+    return ''
+  })
+}

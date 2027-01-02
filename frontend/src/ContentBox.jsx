@@ -52,8 +52,19 @@ export function useUploads(settings, saved) {
         if (!job.id) job.id = (await api(calendarPath + '/box', 'POST', job.details)).id
         while (job.uploaded < job.files.length) {
           const file = job.files[job.uploaded]
-          await uploadContentFile({ itemId: job.id, file, session: job.session, chunkSize: settings.chunkSize, signal: abort.signal,
-            onSession: session => { job.session = session }, onProgress: value => report({ name: file.name, ...value }) })
+          // A short network or Drive problem is waited out, so one slip does not stop a long upload.
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await uploadContentFile({ itemId: job.id, file, session: job.session, chunkSize: settings.chunkSize, signal: abort.signal,
+                onSession: session => { job.session = session }, onProgress: value => report({ name: file.name, ...value }) })
+              break
+            } catch (problem) {
+              if (abort.signal.aborted || problem.setup || attempt >= 3 || (problem.status && problem.status < 500 && problem.status !== 404)) throw problem
+              if (problem.status === 404) job.session = undefined
+              report({ name: file.name, percent: 0, eta: 'Trying again…' })
+              await new Promise(resolve => setTimeout(resolve, [1500, 4000, 9000][attempt]))
+            }
+          }
           job.session = undefined
           job.uploaded++
         }
@@ -69,8 +80,16 @@ export function useUploads(settings, saved) {
       setProgress(value => ({ ...value, active: false }))
     }
   }
+  // Closing after a problem takes away the post that has no files yet. Everything that was sent stays.
+  async function leave(close) {
+    if (!jobs.current) return close()
+    const empty = jobs.current.filter(job => job.id && !job.complete && !job.uploaded)
+    for (const job of empty) await api(calendarPath + '/' + job.id, 'DELETE', { version: 0 }).catch(() => {})
+    const sent = jobs.current.filter(job => job.complete).length
+    return saved(sent)
+  }
   const start = list => { jobs.current = list; void retry() }
-  return { jobs, progress, error, setError, working: Boolean(progress?.active), start, retry }
+  return { jobs, progress, error, setError, working: Boolean(progress?.active), start, retry, leave }
 }
 export function UploadProgress({ progress, error, retry }) {
   return <div className="detail-body cc-detail">
@@ -92,7 +111,7 @@ export function DropDialog({ user, initialFiles = [], task, client, clients, opt
   const [title, setTitle] = useState(task?.title || '')
   const [clientId, setClientId] = useState(task?.client || client || '')
   const [under, setUnder] = useState('')
-  const { jobs, progress, error, setError, working, start, retry } = useUploads(settings, saved)
+  const { progress, error, setError, working, start, retry, leave } = useUploads(settings, saved)
   const several = files.length > 1
   const separate = several && mode === 'single'
   const tasks = (options?.tasks || []).filter(entry => entry.client === clientId), projects = (options?.projects || []).filter(entry => entry.client === clientId)
@@ -114,7 +133,7 @@ export function DropDialog({ user, initialFiles = [], task, client, clients, opt
     start(separate ? files.map(row => make([row], row.title, false)) : [make(files, title, several)])
   }
   if (bulk) return <BulkUpload user={user} initialFiles={bulk} task={task} client={clientId} clients={clients} settings={settings} close={close} saved={saved} />
-  return <Dialog title={task ? 'Send finished files' : 'Drop finished work'} context={task?.title} close={() => jobs.current?.some(job => job.id) ? saved(0) : close()} busy={working} className="cc-dialog">
+  return <Dialog title={task ? 'Send finished files' : 'Drop finished work'} context={task?.title} close={() => leave(close)} busy={working} className="cc-dialog">
     {progress ? <UploadProgress progress={progress} error={error} retry={retry} /> : <form className="form-grid" onSubmit={submit}>
       <label className="wide">Client<select required disabled={Boolean(task?.client)} value={clientId} onChange={event => { setClientId(event.target.value); setUnder('') }}>
         <option value="">Select client</option>{clients.map(entry => <option key={entry._id} value={entry._id}>{entry.title}</option>)}</select></label>
