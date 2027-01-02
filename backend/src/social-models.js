@@ -5,6 +5,8 @@ const { Schema } = mongoose
 const timestamps = { timestamps: true }
 // The app each platform gives us. `secret` is encrypted.
 export const SocialApp = mongoose.model('SocialApp', new Schema({ provider: { type: String, unique: true }, clientId: String, secret: String, configId: String }, timestamps))
+// The Google account that keeps the CRM's files. `endsAt` is set only when Google limits the access.
+export const DriveConnection = mongoose.model('DriveConnection', new Schema({ key: { type: String, unique: true }, secret: String, email: String, endsAt: Date, connectedAt: Date, connectedBy: String }, timestamps))
 // Every Page, channel or profile that was connected. Clients choose theirs from this list.
 const account = new Schema({
   platform: { type: String, enum: autoPlatforms }, externalId: String, name: String, handle: String, picture: String, url: String,
@@ -35,4 +37,4 @@ post.index({ item: 1 })
 post.index({ 'video.item': 1 })
 post.index({ state: 1, runAt: 1 })
 export const SocialPost = mongoose.model('SocialPost', post)
-export const socialModels = [SocialApp, SocialAccount, ClientSocial, SocialSignIn, SocialInvite, SocialImage, SocialPost]
+export const socialModels = [SocialApp, SocialAccount, ClientSocial, SocialSignIn, SocialInvite, SocialImage, SocialPost, DriveConnection]

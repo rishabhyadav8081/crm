@@ -13,6 +13,7 @@ import { Team } from './Team.jsx'
 import { MyExpenses } from './MyExpenses.jsx'
 import { People } from './People.jsx'
 import { Clients } from './ClientPage.jsx'
+import { DriveNotice } from './DriveConnection.jsx'
 import { SocialAccounts } from './SocialAccounts.jsx'
 import { BillingSettings } from './BillingSettings.jsx'
 import { ClientInvoices } from './ClientInvoices.jsx'
@@ -179,6 +180,7 @@ function Workspace({ user, onLogout, onProfile }) {
         <button className="top-account account-profile" onClick={() => { setMenu(false); setProfile(true) }} aria-label="Open profile and account settings"><Avatar person={user} /><span>{user.name}</span></button></header>
       <main className="content">
         {error && <div className="error flex items-center justify-between gap-4" role="alert">{error}<button className="button secondary" onClick={load}>Retry</button></div>}
+        {user.role === 'admin' && selected !== 'social' && <DriveNotice />}
         <ErrorBoundary key={selected} onRetry={load}>
         {workspace ? selected === 'active'
           ? user.role === 'admin'
