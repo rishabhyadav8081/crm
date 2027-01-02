@@ -16,6 +16,7 @@ import { mountPeople } from './people.js'
 import { mountAlerts } from './alerts.js'
 import { mountWorkspace } from './workspace.js'
 import { mountDriveUploads } from './drive-uploads.js'
+import { mountDriveConnection } from './drive-connection.js'
 import { mountTasks } from './tasks.js'
 import { mountWork } from './work.js'
 import { mountTransfers } from './transfers.js'
@@ -72,6 +73,7 @@ mountPeople(app)
 mountAlerts(app)
 mountWorkspace(app)
 mountDriveUploads(app)
+mountDriveConnection(app)
 mountTasks(app)
 mountWork(app)
 mountTransfers(app)

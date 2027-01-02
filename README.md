@@ -180,7 +180,7 @@ Filter the calendar by a client to see its content. Managers can also set that c
 
 ## Google Drive handoff files
 
-If uploads stop, an admin sees the reason at the top of **Drop box**, such as an expired sign-in, a full Drive or a folder that is not shared. The server log has the answer from Google.
+If uploads stop, an admin sees the reason on every page, with a button to connect again. The server log has the answer from Google.
 
 On a project you currently own, open **Submit your step → Handoff files**. Attach an existing Google Drive file or folder with a descriptive name, or choose or drop multiple files to start uploading automatically when Drive is configured. Write the handoff note and pass the step. The next owner sees the links in the project and receives an in-app notice while the CRM is open. The links stay in the project's activity history.
 
@@ -188,16 +188,11 @@ On a project you currently own, open **Submit your step → Handoff files**. Att
 
 1. Open the dedicated `crm` folder in Drive. Copy the ID after `/folders/` in its URL. Give the editor and other assigned staff access in Drive. Check this with a staff Google account before using it for real footage.
 2. In [Google Cloud Console](https://console.cloud.google.com/), enable the **Google Drive API**. Set up the OAuth consent screen for the company’s Drive account. Use an **Internal** OAuth app if your Google Workspace organisation supports it. For an External app in Testing, add the Drive account as a test user. Drive refresh tokens issued in Testing expire after seven days.
-3. Create an OAuth client of type **Web application** and add `https://developers.google.com/oauthplayground` as an authorised redirect URI. Open [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), use the gear menu to select **Use your own OAuth credentials**, enter that client ID and secret, and leave access type set to **Offline**.
-4. Authorise the `https://www.googleapis.com/auth/drive` scope with a Google account that can add files to the dedicated folder, then exchange the authorisation code for tokens. For the existing My Drive folder, use a dedicated team account with access to that folder and as little unrelated Drive access as possible.
-5. Add these values locally to `backend/.env`. Keep the client secret and refresh token private.
+3. Publish the app under **Audience**, so its status is **In production**. An unverified app works for your own account after a warning from Google.
+4. Create an OAuth client of type **Web application** and add `https://<your CRM>/api/drive/callback` as an authorised redirect URI.
+5. Set `DRIVE_FOLDER_ID` on the server. Then open **Social accounts > Google Drive > Connect Google Drive** as an admin, enter the client ID and secret, and sign in with the account that owns the folder. The CRM tests the folder first, then saves the access encrypted. Without this connection it uses `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET` and `DRIVE_REFRESH_TOKEN` from the server. Do not change `DRIVE_CLIENT_SECRET` or `SOCIAL_KEY` afterwards, because saved access is encrypted with them.
 
-   ```dotenv
-   DRIVE_FOLDER_ID=
-   DRIVE_CLIENT_ID=
-   DRIVE_CLIENT_SECRET=
-   DRIVE_REFRESH_TOKEN=
-   ```
+   Google still ends the access if someone removes the app from the Google account, a Workspace admin limits it, or it is not used for six months.
 
 6. Restart the backend and refresh the CRM. As the current Shoot assignee, upload a small test clip, pass the step, and check that the next staff member can open the Drive link. Before using cloud hosting or a reverse proxy, verify it allows requests of at least 4 MiB on the Drive upload route.
 

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Check, Copy, KeyRound, Link2, MessageCircle, Plug, Send, Trash2 } from 'lucide-react'
 import { autoPlatforms, profileLink, providerOf, providers } from '../../shared/social.js'
 import { api, Badge, Dialog, Empty } from './ui.jsx'
+import { DrivePanel } from './DriveConnection.jsx'
 import './social.css'
 
 const nameOf = account => account.handle ? '@' + account.handle : account.name
@@ -107,7 +108,7 @@ export function SocialAccounts({ user }) {
   useEffect(() => {
     const answer = new URLSearchParams(location.hash.split('?')[1] || '')
     if (answer.get('result') === 'failed') setError(answer.get('message') || 'The account was not connected.')
-    if (answer.get('result') === 'connected') setNotice(answer.get('message') + ' Now choose which client each one belongs to.')
+    if (answer.get('result') === 'connected') setNotice(answer.get('drive') ? answer.get('message') : answer.get('message') + ' Now choose which client each one belongs to.')
     if (answer.get('result')) history.replaceState(null, '', '#social')
     load().then(() => { if (answer.get('client')) setDialog({ client: answer.get('client') }) })
   }, [load])
@@ -121,6 +122,7 @@ export function SocialAccounts({ user }) {
     <div className="page-head"><div><h1>Social accounts</h1><p>Connect your pages and channels, then choose which client each one belongs to.</p></div></div>
     {error && <div className="error" role="alert">{error} <button type="button" className="text-button" onClick={() => { setError(''); void load() }}>Retry</button></div>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
+    {user.role === 'admin' && <DrivePanel />}
     {!data ? !error && <section className="panel"><div className="empty" role="status">Loading…</div></section> : <>
       <section className="panel"><div className="cp-section"><h2>Platforms</h2></div><ul className="sp-providers">{Object.entries(providers).map(([key, provider]) => { const app = data.apps[key], count = accounts.filter(account => provider.platforms.includes(account.platform)).length; return <li key={key}>
         <div><strong>{provider.label}</strong><small>{app.ready ? count === 1 ? '1 account connected' : count + ' accounts connected' : 'Not set up yet'}</small></div>

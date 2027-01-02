@@ -2,8 +2,10 @@ import express from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { hasActiveProjectWork } from '../../shared/workspace.js'
-import { administrator, must } from './access.js'
+import { must } from './access.js'
 import { DriveUpload, records } from './db.js'
+import { DriveConnection } from './social-models.js'
+import { unseal } from './social-secrets.js'
 
 const chunkSize = 4 * 1024 * 1024
 const id = z.string().regex(/^[a-f\d]{24}$/)
@@ -17,15 +19,17 @@ const sessions = new Map()
 let token
 let tokenRequest
 
-function settings() {
-  const { DRIVE_FOLDER_ID: folderId, DRIVE_CLIENT_ID: clientId, DRIVE_CLIENT_SECRET: clientSecret,
-    DRIVE_REFRESH_TOKEN: refreshToken } = process.env
-  return { folderId, clientId, clientSecret, refreshToken,
-    enabled: /^[\w-]+$/.test(folderId || '') && Boolean(clientId && clientSecret && refreshToken) }
+// A connection made in the CRM comes first. Without one, the keys in the server settings are used.
+export async function driveSettings() {
+  const { DRIVE_FOLDER_ID: folderId, DRIVE_CLIENT_ID, DRIVE_CLIENT_SECRET, DRIVE_REFRESH_TOKEN } = process.env
+  const saved = await DriveConnection.findOne({ key: 'drive' }).lean(), secret = saved && unseal(saved.secret)
+  const keys = secret ? { clientId: secret.clientId, clientSecret: secret.clientSecret, refreshToken: secret.refresh } : { clientId: DRIVE_CLIENT_ID, clientSecret: DRIVE_CLIENT_SECRET, refreshToken: DRIVE_REFRESH_TOKEN }
+  return { folderId, ...keys, inCrm: Boolean(secret), enabled: /^[\w-]+$/.test(folderId || '') && Boolean(keys.clientId && keys.clientSecret && keys.refreshToken) }
 }
+export const forgetDriveToken = () => { token = null }
 // A problem that retrying cannot solve. The detail goes to the server log, never to the browser.
 const needsAdmin = (message, detail = '') => Object.assign(new Error(message), { status: 503, written: true, setup: true, detail })
-async function refusal(response) {
+export async function refusal(response) {
   const answer = await response.json().catch(() => ({}))
   const error = answer.error || {}, reason = typeof error === 'string' ? error : error.errors?.[0]?.reason || error.status || ''
   return { reason, detail: [response.status, reason, error.message || answer.error_description].filter(Boolean).join(' ') }
@@ -33,13 +37,14 @@ async function refusal(response) {
 async function driveRefused(response) {
   const { reason, detail } = await refusal(response)
   if (/storageQuota|teamDriveFileLimit/i.test(reason)) return needsAdmin('Google Drive is full. Free up space, or ask your admin to add storage.', detail)
-  if (response.status === 401) { token = null; return needsAdmin('Google Drive did not accept the CRM’s sign-in. An admin has to connect Drive again.', detail) }
+  if (response.status === 401) { token = null; return needsAdmin('Google Drive did not accept the CRM’s sign-in. An admin has to connect Google Drive again.', detail) }
   if (response.status === 404) return needsAdmin('The CRM’s Google Drive folder was not found. An admin has to check the folder and its sharing.', detail)
   if (/rateLimit|userRateLimit/i.test(reason) || response.status === 429 || response.status >= 500) return Object.assign(new Error('Google Drive is busy. Retry in a minute.'), { status: 503, written: true, detail })
   return needsAdmin('Google Drive refused the upload. An admin has to check the Drive folder and its permissions.', detail)
 }
 async function googleToken(config) {
-  if (token?.expires > Date.now()) return token.value
+  // Another server may have connected a different account, so a token belongs to one sign-in.
+  if (token?.expires > Date.now() && token.of === config.refreshToken) return token.value
   tokenRequest ??= (async () => {
     const response = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST', signal: AbortSignal.timeout(20000),
@@ -50,11 +55,11 @@ async function googleToken(config) {
     if (!response.ok) {
       const { reason, detail } = await refusal(response)
       must(response.status < 500, 503, 'Google did not respond. Retry in a minute.')
-      throw needsAdmin(reason === 'invalid_grant' ? 'The CRM’s Google Drive sign-in has expired. An admin has to connect Drive again.' : 'Google did not accept the CRM’s Drive keys. An admin has to check them.', detail)
+      throw needsAdmin(reason === 'invalid_grant' ? 'The CRM’s Google Drive sign-in has expired. An admin has to connect Google Drive again.' : 'Google did not accept the CRM’s Drive keys. An admin has to check them.', detail)
     }
     const result = await response.json()
     must(result.access_token, 503, 'Google Drive did not return an access token.')
-    token = { value: result.access_token, expires: Date.now() + (result.expires_in - 60) * 1000 }
+    token = { of: config.refreshToken, value: result.access_token, expires: Date.now() + (result.expires_in - 60) * 1000 }
     return token.value
   })().finally(() => { tokenRequest = null })
   return tokenRequest
@@ -86,7 +91,7 @@ const driveView = fileId => 'https://drive.google.com/file/d/' + fileId + '/view
 
 // A session is bound to one person and one target, so its key cannot be used elsewhere.
 export async function createDriveFolder(name) {
-  const config = settings()
+  const config = await driveSettings()
   must(config.enabled, 503, 'Google Drive is not connected. Ask your admin to check the Drive connection.')
   const response = await driveRequest('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
     method: 'POST', headers: { Authorization: 'Bearer ' + await googleToken(config), 'Content-Type': 'application/json' },
@@ -97,7 +102,7 @@ export async function createDriveFolder(name) {
   return saved.id
 }
 export async function beginDriveUpload({ file, target, owner, nameFor, parent }) {
-  const config = settings()
+  const config = await driveSettings()
   must(config.enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
   for (const [key, session] of sessions) if (session.expires < Date.now() && !session.busy) sessions.delete(key)
   must(sessions.size < 100, 429, 'The Drive upload queue is full. Try again later.')
@@ -178,29 +183,38 @@ export async function continueDriveUpload(req, { target, authorize, finish }) {
   } finally { session.busy = false }
 }
 
-// Checks the connection without saving anything. Returns what is wrong, or nothing.
+// Checks with one access token that files can be added to the folder.
+export async function checkFolder(accessToken) {
+  const { folderId } = await driveSettings(), headers = { Authorization: 'Bearer ' + accessToken }
+  const about = await driveRequest('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress),storageQuota', { headers })
+  if (!about.ok) {
+    const { reason, detail } = await refusal(about)
+    console.error('Drive check:', detail)
+    if (/accessNotConfigured|SERVICE_DISABLED/i.test(reason + detail) || /has not been used|is disabled/i.test(detail)) return { problem: 'Google Drive API is turned off in this Google project. Turn it on in Google Cloud, wait a few minutes, then connect again.' }
+    return { problem: 'Google Drive did not accept this sign-in. Connect Google Drive again.' }
+  }
+  const { user, storageQuota: quota = {} } = await about.json(), email = user?.emailAddress || ''
+  const response = await driveRequest('https://www.googleapis.com/drive/v3/files/' + folderId + '?supportsAllDrives=true&fields=capabilities(canAddChildren),trashed', { headers })
+  if (response.status === 404) return { email, problem: 'This account cannot open the CRM’s Drive folder. Share the folder with it as an editor, or connect the account that owns the folder.' }
+  if (!response.ok) { const error = await driveRefused(response); console.error('Drive check:', error.detail); return { email, problem: error.message } }
+  const folder = await response.json()
+  if (folder.trashed) return { email, problem: 'The CRM’s Drive folder is in the bin. Restore it in Google Drive.' }
+  if (folder.capabilities?.canAddChildren === false) return { email, problem: 'This account cannot add files to the CRM’s Drive folder. Share the folder with it as an editor.' }
+  if (quota.limit && Number(quota.usage) >= Number(quota.limit)) return { email, problem: 'Google Drive is full. Free up space or add storage.' }
+  return { email, problem: '' }
+}
+// What is wrong with the connection in use, or nothing.
 export async function checkDrive() {
-  const config = settings()
-  if (!config.enabled) return 'Google Drive is not connected. Files cannot be uploaded until its keys are set on the server.'
-  try {
-    const headers = { Authorization: 'Bearer ' + await googleToken(config) }
-    const response = await driveRequest('https://www.googleapis.com/drive/v3/files/' + config.folderId + '?supportsAllDrives=true&fields=capabilities(canAddChildren),trashed', { headers })
-    if (!response.ok) throw await driveRefused(response)
-    const folder = await response.json()
-    if (folder.trashed) return 'The CRM’s Google Drive folder is in the bin. Restore it in Drive.'
-    if (folder.capabilities?.canAddChildren === false) return 'The CRM’s Google account cannot add files to the Drive folder. Share the folder with it as an editor.'
-    const about = await driveRequest('https://www.googleapis.com/drive/v3/about?fields=storageQuota', { headers })
-    const { storageQuota: quota = {} } = about.ok ? await about.json() : {}
-    if (quota.limit && Number(quota.usage) >= Number(quota.limit)) return 'Google Drive is full. Free up space or add storage.'
-    return ''
-  } catch (error) {
+  const config = await driveSettings()
+  if (!config.enabled) return /^[\w-]+$/.test(config.folderId || '') ? 'Google Drive is not connected.' : 'The server has no Drive folder set.'
+  try { return (await checkFolder(await googleToken(config))).problem } catch (error) {
     if (!error.written) throw error
     console.error('Drive check:', error.message, error.detail || '')
     return error.message
   }
 }
 export async function openDriveFile(fileId, range, signal) {
-  const config = settings()
+  const config = await driveSettings()
   must(config.enabled, 503, 'Google Drive is not connected. Ask your admin to check the Drive connection.')
   const accessToken = await googleToken(config)
   const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media&supportsAllDrives=true', {
@@ -228,7 +242,7 @@ export async function openDriveThumbnail(fileId, size) {
 }
 // Drive creates thumbnails for images and videos shortly after upload. Returns null until one exists.
 async function loadDriveThumbnail(fileId, size) {
-  const config = settings()
+  const config = await driveSettings()
   if (!config.enabled) return null
   const headers = { Authorization: 'Bearer ' + await googleToken(config) }
   const details = await driveRequest('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?fields=thumbnailLink&supportsAllDrives=true', { headers })
@@ -248,21 +262,17 @@ export const driveChunk = express.raw({ type: 'application/octet-stream', limit:
 
 export function mountDriveUploads(app) {
   const path = '/api/projects/:id/drive-uploads'
-  app.get('/api/handoff-drive', (_req, res) => {
-    const { enabled, folderId } = settings()
+  app.get('/api/handoff-drive', async (_req, res) => {
+    const { enabled, folderId } = await driveSettings()
     res.json({ enabled, folderUrl: /^[\w-]+$/.test(folderId || '') ? 'https://drive.google.com/drive/folders/' + folderId : null,
       chunkSize })
-  })
-  app.get('/api/drive-check', async (req, res) => {
-    must(administrator(req.user), 403, 'Administrator access is required.')
-    res.json({ problem: await checkDrive() })
   })
   async function attached(req, { name, url, fileId }) {
     await DriveUpload.updateOne({ fileId }, { $setOnInsert: { target: 'project:' + req.params.id, owner: req.user.id } }, { upsert: true })
     return { attachment: { name, url } }
   }
   app.post(path, async (req, res) => {
-    must(settings().enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
+    must((await driveSettings()).enabled, 503, 'Automatic Drive uploads are not configured. Upload in Drive and attach its link.')
     const file = uploadDetails.parse(req.body)
     const project = await checkOwner(req.params.id, req.user, file.version)
     const started = await beginDriveUpload({ file, target: 'project:' + req.params.id, owner: req.user.id,

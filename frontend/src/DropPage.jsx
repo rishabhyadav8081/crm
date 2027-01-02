@@ -65,9 +65,6 @@ export function DropPage({ user, team, route, go, refreshCounts }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const camera = route === 'camera' && assign
-  const [drive, setDrive] = useState('')
-  const checkDrive = useCallback(() => { if (user.role === 'admin') api('/drive-check').then(result => setDrive(result.problem)).catch(() => {}) }, [user.role])
-  useEffect(() => { checkDrive() }, [checkDrive])
   const load = useCallback(async () => {
     const result = await api('/drop-box?state=' + state + (person ? '&person=' + person : ''))
     setData({ ...result, state, person })
@@ -104,7 +101,6 @@ export function DropPage({ user, team, route, go, refreshCounts }) {
       {!camera && <div className="db-head"><button type="button" className="button secondary" disabled={!data} onClick={() => { setNotice(''); setDialog({ mode: 'bulk' }) }}><FolderUp size={17} />Bulk upload</button><button type="button" className="button primary" disabled={!data} onClick={() => { setNotice(''); setDialog({ mode: 'drop' }) }}><Upload size={17} />Drop finished work</button></div>}</div>
     {assign && <div className="people-tabs" role="group" aria-label="Section"><button type="button" aria-pressed={!camera} onClick={() => go('dropbox')}>Finished work</button><button type="button" aria-pressed={camera} onClick={() => go('dropbox/camera')}>Camera files</button></div>}
     {error && <p className="error" role="alert">{error} <button type="button" className="text-button" onClick={refresh}>Retry</button></p>}
-    {drive && <p className="error" role="alert"><strong>Uploads are not working.</strong> {drive} <button type="button" className="text-button" onClick={checkDrive}>Check again</button></p>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
     {camera ? <CameraFiles user={user} assign team={team} options={options} go={go} /> : <>
       <div className="wb-filters"><label className="cc-filter">Status<select value={state} onChange={event => { setNotice(''); setState(event.target.value) }}>{states.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
