@@ -5,9 +5,9 @@ import { api, Dialog } from './ui.jsx'
 
 const plain = value => value.toLowerCase().replace(/\s+/g, ' ').trim()
 const loginOf = person => person.username || person.email
-const signIn = person => 'Your Brands in House CRM login\n' + location.origin + '\nUsername: ' + loginOf(person) + '\nPassword: ' + person.password + '\nPlease change the password from your profile after you sign in.'
+export const signIn = person => 'Your Brands in House CRM login\n' + location.origin + '\nUsername: ' + loginOf(person) + '\nPassword: ' + person.password + '\nPlease change the password from your profile after you sign in.'
 
-function CopyButton({ text, label }) {
+export function CopyButton({ text, label }) {
   const [state, setState] = useState('')
   async function copy() {
     try { await navigator.clipboard.writeText(text); setState('Copied') } catch { setState('Could not copy') }

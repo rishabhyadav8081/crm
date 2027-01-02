@@ -11,6 +11,7 @@ import { RecordDetail, RecordsView } from './Records.jsx'
 import { Team } from './Team.jsx'
 import { MyExpenses } from './MyExpenses.jsx'
 import { People } from './People.jsx'
+import { Clients } from './ClientPage.jsx'
 import { SocialAccounts } from './SocialAccounts.jsx'
 import { BillingSettings } from './BillingSettings.jsx'
 import { ClientInvoices } from './ClientInvoices.jsx'
@@ -79,7 +80,7 @@ function Workspace({ user, onLogout, onProfile }) {
   const groups = camera ? [['Camera', cameraMenu], ...(workspace?.projects.length ? [['Projects', [['active', ClipboardList], ['projects', FolderKanban]]]] : [])] : navigation.filter(([name]) => name === 'Accounts' ? accountsAccess(user) : name !== 'Administration' || managesPeople(user))
     .map(([name, items]) => [name, items.filter(([value]) => value !== 'my-expenses' || addsExpenses(user))])
     .map(([name, items]) => [name, name === 'Workspace' && !management(user)
-      ? items.filter(([value]) => !['clients', ...(assignsWork(user) ? [] : ['shoots']), ...(['account_manager', 'hr'].includes(user.role) ? ['dropbox'] : []), 'social', 'overview', ...(['account_manager', 'hr'].includes(user.role) || isScriptWriter(user) ? ['calendar'] : [])].includes(value)) : items])
+      ? items.filter(([value]) => ![...(accountsAccess(user) ? [] : ['clients']), ...(assignsWork(user) ? [] : ['shoots']), ...(['account_manager', 'hr'].includes(user.role) ? ['dropbox'] : []), 'social', 'overview', ...(['account_manager', 'hr'].includes(user.role) || isScriptWriter(user) ? ['calendar'] : [])].includes(value)) : items])
   const [section, routeId, routeMode] = page.split('?')[0].split('/')
   const selected = groups.some(([, items]) => items.some(([value]) => value === section)) ? section : groups[0][1][0][0]
   const project = selected === 'projects' && routeId ? workspace?.projects.find(item => item._id === routeId) : null
@@ -132,7 +133,7 @@ function Workspace({ user, onLogout, onProfile }) {
     setMenu(false)
   }
   const add = (section, defaults) => section === 'projects' ? go('projects/new') : setDialog({ section, mode: 'form', defaults })
-  const open = (section, record) => section === 'projects' ? go('projects/' + record._id) : setDialog({ section, record, mode: 'detail' })
+  const open = (section, record) => ['projects', 'clients'].includes(section) ? go(section + '/' + record._id) : setDialog({ section, record, mode: 'detail' })
   async function persist(values, advancing = false, context = dialog) {
     const { section, record } = context
     if (values.campaignAllocations?.length) {
@@ -206,6 +207,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'campaigns' ? <Campaigns open={open} entries={workspace} user={user} planId={routeId} returnMonth={routeMode} go={go} />
           : selected === 'accounts-analytics' ? <AccountsAnalytics data={workspace} routeMonth={routeId} go={go} open={open} refreshKey={refreshKey} />
           : selected === 'accounts' ? <Accounts data={workspace} add={add} open={open} go={go} />
+          : selected === 'clients' ? <Clients user={user} team={team} id={routeId} tab={routeMode} go={go} reload={load} />
           : selected === 'social' ? <SocialAccounts user={user} />
           : selected === 'client-invoices' ? <ClientInvoices user={user} />
           : selected === 'billing-settings' ? <BillingSettings />

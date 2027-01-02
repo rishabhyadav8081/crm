@@ -30,7 +30,7 @@ const teamInput = z.object({ people: z.array(userFields.pick({ name: true, email
     'Two people have the same username or email.') }).strict()
 // Leaves out letters and numbers that are easy to mix up when someone types them.
 const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const temporaryPassword = () => Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join('')
+export const temporaryPassword = () => Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join('')
 const userChange = z.object({
   name: z.string().trim().min(2).max(80), jobRoles: jobRoles.optional(), client: id.or(z.literal('')).default(''), active: z.boolean(),
   username: username.optional(), password: newPassword.optional()

@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { assignments, billBalance, billPaid, contributorSubmitted, currentHandoff, hasActiveProjectWork, initialStatus, paymentMethods, projectOwner, sections, stages, substageKey } from '../../shared/workspace.js'
 import { BillingProfile, BillingProject, Budget, CampaignPlan, ClientInvoice, ClientRequest, User, WorkflowTemplate, records } from './db.js'
 import { onlyCamera } from '../../shared/work.js'
-import { FixedWork, Shoot } from './work-models.js'
+import { ClientContract, FixedWork, Shoot } from './work-models.js'
 import { accountsAccess, addsExpenses, administrator, management, must } from './access.js'
 import { readSettings } from './billing-settings.js'
 import { ClientSocial, SocialInvite } from './social-models.js'
@@ -308,7 +308,7 @@ export function mountWorkspace(app) {
     const result = await records[section].deleteOne({ _id: recordId, updatedAt: version })
     must(result.deletedCount, 409, 'This record changed or was already deleted. Refresh and try again.')
     // Frees the client's connected accounts for another client.
-    if (section === 'clients') await Promise.all([ClientSocial.deleteOne({ client: recordId }), FixedWork.deleteMany({ client: recordId }), SocialInvite.deleteMany({ client: recordId })])
+    if (section === 'clients') await Promise.all([ClientSocial.deleteOne({ client: recordId }), FixedWork.deleteMany({ client: recordId }), ClientContract.deleteOne({ client: recordId }), SocialInvite.deleteMany({ client: recordId })])
     res.json({ deleted: true })
   })
   app.patch('/api/records/:section/:id', async (req, res) => {

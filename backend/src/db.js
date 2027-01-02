@@ -36,6 +36,7 @@ for (const [section, { fields }] of Object.entries(sections)) {
     } : {}),
     // A camera person who is paid per shoot has a vendor record linked to their login.
     ...(section === 'vendors' ? { user: String, perShoot: Boolean, moneyVersion: Number } : {}),
+    ...(section === 'clients' ? { loginAt: Date } : {}),
     ...(section === 'bills' ? { payments: { type: [new Schema({
       amount: Number, date: String, method: String, reference: String, actor: String, actorId: String
     })], default: undefined } } : {}),
@@ -87,7 +88,9 @@ const itemFields = [{ _id: false, description: String, hsn: String, quantity: Nu
 // The company a client is billed through. Several clients can share one, such as two projects of the same group.
 const billingProfileSchema = new Schema({
   clients: { type: [String], unique: true }, billTo: partyFields, shipTo: Boolean, placeOfSupply: String, termsDays: Number,
-  subject: String, poNumber: String, items: itemFields, discount: Number, taxRate: Number, monthly: Boolean
+  subject: String, poNumber: String, items: itemFields, discount: Number, taxRate: Number, monthly: Boolean,
+  // Automatic bills start from `autoFrom`. `lastAuto` is the last month that was handled, so a deleted bill is not created again.
+  auto: Boolean, billDay: Number, autoFrom: String, autoBy: String, lastAuto: String, autoProblem: String
 }, timestamps)
 export const BillingProfile = mongoose.model('BillingProfile', billingProfileSchema)
 // Our own details and the bank account printed on invoices. They are kept here because the code is public.

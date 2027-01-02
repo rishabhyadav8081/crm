@@ -15,9 +15,12 @@ export const assignsWork = user => management(user) || (user.role === 'staff' &&
 
 // ---- Tasks
 export const taskStatuses = ['Assigned', 'In progress', 'Blocked', 'In review', 'Complete']
-export const taskKinds = { graphic: 'Creative', story: 'Story', video: 'Video', other: 'Other work' }
+export const taskKinds = { graphic: 'Creative', story: 'Story', reel: 'Reel', video: 'Video', other: 'Other work' }
+export const fileKinds = ['graphic', 'story', 'reel', 'video']
+// Fixed work can be sets, such as 4 carousels of 5 posts each.
+export const planLabel = plan => plan.name || (plan.kind === 'graphic' && plan.setOf > 1 ? 'Creative set' : taskKinds[plan.kind])
 // This work ends with files that a manager and admin approve.
-export const needsFiles = task => Boolean(task.client) && ['graphic', 'story', 'video'].includes(task.kind)
+export const needsFiles = task => Boolean(task.client) && fileKinds.includes(task.kind)
 export const dueAt = task => Date.parse(task.deadline + 'T' + (task.time || '23:59') + ':00+05:30')
 export const isOpen = task => !['Complete', 'In review'].includes(task.status)
 export const isLate = (task, now = Date.now()) => isOpen(task) && dueAt(task) < now

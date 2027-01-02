@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { addDays, daysBetween, gstRates, gstStates, invoiceItems, invoiceTotals, nextNumber, paymentTerms, stateCodes, subjectFor, subjects, termsLabel } from '../../shared/client-billing.js'
+import { dayLabel } from '../../shared/clients.js'
 import { amount, Dialog, formatDate, formatMonth, MoneyInput, today } from './ui.jsx'
 
 // Indian mobile numbers are often saved without a country code.
@@ -128,8 +129,8 @@ export function InvoiceForm({ invoice, quotation, project, data, close, save }) 
 }
 
 export function ProfileForm({ profile, client, data, close, save, remove }) {
-  const [value, setValue] = useState(() => profile ? { ...fromSource(profile), clients: profile.clients, termsDays: profile.termsDays, subject: profile.subject, monthly: profile.monthly }
-    : { ...blank, items: [line()], billTo: { ...blank.billTo, name: client?.title || '' }, clients: client ? [client._id] : [], termsDays: 30, subject: 'none', monthly: true })
+  const [value, setValue] = useState(() => profile ? { ...fromSource(profile), clients: profile.clients, termsDays: profile.termsDays, subject: profile.subject, monthly: profile.monthly, auto: Boolean(profile.auto), billDay: profile.billDay || 1 }
+    : { ...blank, items: [line()], billTo: { ...blank.billTo, name: client?.title || '' }, clients: client ? [client._id] : [], termsDays: 30, subject: 'none', monthly: true, auto: false, billDay: 1 })
   const [removing, setRemoving] = useState(false)
   const set = values => setValue(current => ({ ...current, ...values }))
   const { working, error, setError, run } = useSaving(action => action())
@@ -137,13 +138,16 @@ export function ProfileForm({ profile, client, data, close, save, remove }) {
   return <Dialog title={profile ? 'Billing details' : 'Add billing details'} close={close} busy={working} className="ci-form"><form className="form-grid" onSubmit={event => {
     event.preventDefault()
     if (!value.clients.length) return setError('Select at least one client.')
-    const { clients, termsDays, subject, monthly } = value
-    void run(() => save({ ...billingFields(value), clients, termsDays, subject, monthly }))
+    const { clients, termsDays, subject, monthly, auto, billDay } = value
+    void run(() => save({ ...billingFields(value), clients, termsDays, subject, monthly, auto: auto && monthly, billDay }))
   }}>
     <fieldset className="wide ci-clients"><legend>Clients on this invoice</legend><p>Select more than one when they are billed together. Each of them can then see the invoice.</p>
       <div>{data.clients.filter(client => !used.includes(client._id)).map(client => <label key={client._id}><input type="checkbox" checked={value.clients.includes(client._id)}
         onChange={event => set({ clients: event.target.checked ? [...value.clients, client._id] : value.clients.filter(id => id !== client._id) })} />{client.title}</label>)}</div></fieldset>
     <label className="wide ci-check"><input type="checkbox" checked={value.monthly} onChange={event => set({ monthly: event.target.checked })} />Include in monthly invoices</label>
+    {value.monthly && <><label>Create the bill<select value={value.auto ? 'auto' : ''} onChange={event => set({ auto: event.target.value === 'auto' })}><option value="">By hand</option><option value="auto">Automatically every month</option></select></label>
+      {value.auto && <label>Bill date<select value={value.billDay} onChange={event => set({ billDay: Number(event.target.value) })}>{[...Array.from({ length: 28 }, (_, index) => index + 1), ...(value.billDay > 28 && value.billDay < 31 ? [value.billDay] : []), 31].map(day => <option key={day} value={day}>{dayLabel(day)}</option>)}</select></label>}
+      {value.auto && <p className="wide ci-auto">The client sees the bill in their portal on that day. A date that has already passed this month starts next month.</p>}</>}
     <BillingFields value={value} set={set} seller={data.settings.company}>
       <label>Terms<select value={value.termsDays} onChange={event => set({ termsDays: Number(event.target.value) })}>{[...new Set([...paymentTerms, value.termsDays])].map(term => <option key={term} value={term}>{termsLabel(term)}</option>)}</select></label>
       <label>P.O. number<input maxLength={60} value={value.poNumber} onChange={event => set({ poNumber: event.target.value })} /></label>

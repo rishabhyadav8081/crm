@@ -87,6 +87,7 @@ details.wb-review { margin-top: 10px; font-size: .82rem; }
 .fw-client h3 { font-size: .95rem; font-weight: 700; }
 .fw-client ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .fw-client li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.1fr) 76px; align-items: center; gap: 10px; min-height: 44px; font-size: .86rem; overflow-wrap: anywhere; }
+.fw-client li small { display: block; font-size: .78rem; font-weight: 450; color: #706260; }
 .fw-client li > span { color: #665753; }
 .fw-client li > div { display: flex; justify-content: flex-end; }
 /* Approval */

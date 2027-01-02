@@ -3,6 +3,7 @@ import { requestStage } from '../../shared/client-portal.js'
 import { management, must } from './access.js'
 import { BillingProject, ClientInvoice, ClientRequest, Task, records } from './db.js'
 import { billedTogether, sendInvoice } from './client-billing.js'
+import { contractFor, mountClientContract } from './clients.js'
 import { activity, taskDetails, validateAssignees } from './tasks.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
@@ -25,15 +26,17 @@ export function mountClientPortal(app) {
   app.get('/api/client-portal', async (req, res) => {
     const client = req.user.client
     const group = await billedTogether(client)
-    const [company, requests, invoices, projects] = await Promise.all([
+    const [company, requests, invoices, projects, contract] = await Promise.all([
       records.clients.findById(client).select('title').lean(),
       ClientRequest.find({ client }).sort({ createdAt: -1 }).limit(300).lean(),
       ClientInvoice.find({ client: { $in: group } }).sort({ date: -1, _id: -1 }).limit(300).lean(),
-      BillingProject.find({ client: { $in: group } }).select('title date').sort({ createdAt: -1 }).limit(300).lean()
+      BillingProject.find({ client: { $in: group } }).select('title date').sort({ createdAt: -1 }).limit(300).lean(),
+      contractFor(client)
     ])
     const tasks = await tasksFor(requests)
     res.json({
       title: company?.title || 'Your company',
+      contract: contract && { start: contract.start, end: contract.end, name: contract.name, at: contract.at },
       requests: requests.map(request => {
         const task = tasks.get(request.task)
         return { _id: request._id, title: request.title, description: request.description, neededBy: request.neededBy, requestedBy: request.createdByName,
@@ -63,6 +66,8 @@ export function mountClientPortal(app) {
     must(invoice, 404, 'Bill not found.')
     await sendInvoice(res, invoice)
   })
+
+  mountClientContract(app)
 
   // ---- Managers review what clients asked for.
   app.use('/api/client-requests', (req, _res, next) => { must(management(req.user), 403, 'Manager access is required.'); next() })

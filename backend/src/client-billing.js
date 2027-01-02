@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { quotationStatuses, gstinPattern, gstRates, invoiceTotals, nextNumber, addDays, stateCodes, subjectFor, subjects } from '../../shared/client-billing.js'
+import { dueBills } from '../../shared/clients.js'
 import { billBalance, billPaid, paymentMethods } from '../../shared/workspace.js'
 import { accountsAccess, administrator, must } from './access.js'
 import { smtp } from './auth.js'
@@ -28,7 +29,8 @@ const projectChoice = id.or(z.literal('')).default('')
 const invoiceFields = z.object({ ...billing, client: id, project: projectChoice, number: z.string().trim().min(1).max(60), invoiceDate: day, date: day, subject: short(200), notes })
 const invoiceInput = invoiceFields.refine(value => value.date >= value.invoiceDate, 'The due date must be on or after the invoice date.')
 const profileInput = z.object({ ...billing, clients: z.array(id).min(1).max(20).transform(value => [...new Set(value)]),
-  termsDays: z.number().int().min(0).max(365), subject: z.enum(Object.keys(subjects)), monthly: z.boolean() })
+  termsDays: z.number().int().min(0).max(365), subject: z.enum(Object.keys(subjects)), monthly: z.boolean(),
+  auto: z.boolean().default(false), billDay: z.number().int().min(1).max(31).default(1) })
 const projectInput = z.object({ title: z.string().trim().min(2).max(160), client: id.or(z.literal('')).default(''), date: day.or(z.literal('')).default(''), notes: short(1000) })
 const quotationInput = z.object({ ...billing, client: id.or(z.literal('')).default(''), project: projectChoice, number: z.string().trim().min(1).max(60), date: day, validUntil: day,
   phone: short(30), subject: short(200), notes }).refine(value => value.validUntil >= value.date, 'The last valid day must be on or after the quotation date.')
@@ -96,6 +98,50 @@ async function emailReminder(invoice, message) {
     return true
   } catch (error) { console.error('Reminder email failed', error.code || error.name); return false }
 }
+
+// `auto` marks the month as handled together with its bill.
+async function createMonthly({ profiles, invoiceDate, owner, auto = false }) {
+  const { company: seller, notes } = await readSettings()
+  const month = invoiceDate.slice(0, 7)
+  let created
+  await ClientInvoice.db.transaction(async session => {
+    const chosen = await BillingProfile.find({ _id: { $in: profiles }, monthly: true, ...(auto ? { auto: true } : {}) }).session(session).lean()
+    must(chosen.length === profiles.length, 409, 'Some billing details changed. Refresh and try again.')
+    const billed = await ClientInvoice.findOne({ client: { $in: chosen.flatMap(profile => profile.clients) }, ...monthlyOnly, invoiceDate: { $gte: month + '-01', $lte: month + '-31' } }).session(session).lean()
+    if (billed) throw Object.assign(new Error('Invoice ' + billed.number + ' was already created for this month. Refresh the page.'), { status: 409, billed: true })
+    // Changing every chosen profile makes two people creating the same month conflict, so only one of them succeeds.
+    await BillingProfile.updateMany({ _id: { $in: profiles } }, { $set: { updatedAt: new Date(), ...(auto ? { lastAuto: month, autoProblem: '' } : {}) } }, { session })
+    const numbers = await ClientInvoice.distinct('number').session(session)
+    created = []
+    for (const profile of profiles.map(value => chosen.find(item => String(item._id) === value))) {
+      const number = nextNumber(numbers)
+      numbers.push(number)
+      const { billTo, shipTo, placeOfSupply, poNumber, items, discount, taxRate } = profile
+      created.push({ ...withTotal({ billTo, shipTo, placeOfSupply, poNumber, items, discount, taxRate }, seller), client: profile.clients[0], number, invoiceDate,
+        date: addDays(invoiceDate, profile.termsDays), subject: subjectFor(profile.subject, invoiceDate), notes, owner })
+    }
+    await ClientInvoice.insertMany(created, { session })
+  }).catch(duplicateNumber)
+  return created.map(invoice => invoice.number)
+}
+// Creates the bills whose date has come. Running it again, or on two servers, never makes a second bill.
+export async function runAutoBilling(now = today()) {
+  for (const profile of await BillingProfile.find({ auto: true, monthly: true }).lean()) {
+    for (const { month, date } of dueBills(profile, now)) {
+      try { await createMonthly({ profiles: [String(profile._id)], invoiceDate: date, owner: profile.autoBy, auto: true }) }
+      catch (error) {
+        // Someone already made this month's bill by hand, so there is nothing left to do.
+        if (error.billed) await BillingProfile.updateOne({ _id: profile._id }, { $set: { lastAuto: month, autoProblem: '' } }, { timestamps: false })
+        else {
+          console.error('Automatic bill failed', error.code || error.name)
+          await BillingProfile.updateOne({ _id: profile._id }, { $set: { autoProblem: error.status ? error.message : 'The bill could not be created. The CRM keeps trying.' } }, { timestamps: false })
+        }
+      }
+    }
+  }
+}
+// A new bill date counts from today, so turning this on never creates a bill for a day that has passed.
+const automatic = (data, user, current) => data.auto && (!current?.auto || current.billDay !== data.billDay) ? { autoFrom: today(), autoBy: user.id } : {}
 
 // Only admins and people with Accounts access reach these pages.
 export function mountClientBilling(app) {
@@ -308,15 +354,19 @@ export function mountClientBilling(app) {
     const data = profileInput.parse(req.body)
     await clientsExist(data.clients)
     withTotal(data, (await readSettings()).company)
-    res.status(201).json(await BillingProfile.create(data).catch(duplicateClient))
+    const saved = await BillingProfile.create({ ...data, auto: data.auto && data.monthly, ...automatic(data, req.user) }).catch(duplicateClient)
+    await runAutoBilling()
+    res.status(201).json(await BillingProfile.findById(saved._id))
   })
   app.patch(details + '/profiles/:id', async (req, res) => {
     const data = profileInput.parse(req.body), { version } = versioned.parse(req.body)
     await clientsExist(data.clients)
     withTotal(data, (await readSettings()).company)
-    const saved = await BillingProfile.findOneAndUpdate({ _id: id.parse(req.params.id), updatedAt: version }, { $set: data }, { new: true }).catch(duplicateClient)
+    const current = await BillingProfile.findById(id.parse(req.params.id)).lean()
+    const saved = await BillingProfile.findOneAndUpdate({ _id: id.parse(req.params.id), updatedAt: version }, { $set: { ...data, auto: data.auto && data.monthly, ...automatic(data, req.user, current), autoProblem: '' } }, { new: true }).catch(duplicateClient)
     must(saved, 409, 'These billing details changed. Refresh and try again.')
-    res.json(saved)
+    await runAutoBilling()
+    res.json(await BillingProfile.findById(saved._id))
   })
   app.delete(details + '/profiles/:id', async (req, res) => {
     const { version } = versioned.parse(req.body)
@@ -327,28 +377,7 @@ export function mountClientBilling(app) {
   // Creates the chosen invoices together, or none of them.
   app.post(details + '/monthly', async (req, res) => {
     const { invoiceDate, profiles } = z.object({ invoiceDate: day, profiles: z.array(id).min(1).max(100).transform(value => [...new Set(value)]) }).parse(req.body)
-    const { company: seller, notes } = await readSettings()
-    let created
-    await ClientInvoice.db.transaction(async session => {
-      const chosen = await BillingProfile.find({ _id: { $in: profiles }, monthly: true }).session(session).lean()
-      must(chosen.length === profiles.length, 409, 'Some billing details changed. Refresh and try again.')
-      const month = invoiceDate.slice(0, 7)
-      const billed = await ClientInvoice.findOne({ client: { $in: chosen.flatMap(profile => profile.clients) }, ...monthlyOnly, invoiceDate: { $gte: month + '-01', $lte: month + '-31' } }).session(session).lean()
-      must(!billed, 409, 'Invoice ' + billed?.number + ' was already created for this month. Refresh the page.')
-      // Changing every chosen profile makes two people creating the same month conflict, so only one of them succeeds.
-      await BillingProfile.updateMany({ _id: { $in: profiles } }, { $set: { updatedAt: new Date() } }, { session })
-      const numbers = await ClientInvoice.distinct('number').session(session)
-      created = []
-      for (const profile of profiles.map(value => chosen.find(item => String(item._id) === value))) {
-        const number = nextNumber(numbers)
-        numbers.push(number)
-        const { billTo, shipTo, placeOfSupply, poNumber, items, discount, taxRate } = profile
-        created.push({ ...withTotal({ billTo, shipTo, placeOfSupply, poNumber, items, discount, taxRate }, seller), client: profile.clients[0], number, invoiceDate,
-          date: addDays(invoiceDate, profile.termsDays), subject: subjectFor(profile.subject, invoiceDate), notes, owner: req.user.id })
-      }
-      await ClientInvoice.insertMany(created, { session })
-    }).catch(duplicateNumber)
-    res.status(201).json({ numbers: created.map(invoice => invoice.number) })
+    res.status(201).json({ numbers: await createMonthly({ profiles, invoiceDate, owner: req.user.id }) })
   })
   // Adds what is missing. Billing details and bills that already exist are left as they are, so importing twice is safe.
   app.post(details + '/import', async (req, res) => {

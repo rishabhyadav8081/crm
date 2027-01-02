@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { duration, taskKinds } from '../../shared/work.js'
+import { duration, planLabel, taskKinds } from '../../shared/work.js'
 import { api, Badge, Dialog, Empty, formatMonth, MonthPicker, Person, today } from './ui.jsx'
 import { clockLabel } from './WorkCard.jsx'
 
@@ -30,9 +30,11 @@ export function WorkReport({ showPerson }) {
   <p className="wb-note">This counts work by its deadline month. On time means the first hand-in came before the deadline. Time counts only while someone has pressed Start, up to 10 hours in one go. Project steps are the stages finished in Projects.</p></>
 }
 
-function FixedForm({ plan, clients, people, close, saved }) {
+function FixedForm({ plan, client, clients, people, close, saved }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
+  const [kind, setKind] = useState(plan?.kind || 'graphic')
+  const [set, setSet] = useState(plan?.setOf > 1)
   const thisMonth = today().slice(0, 7)
   const next = new Date(thisMonth + '-15T00:00:00Z'); next.setUTCMonth(next.getUTCMonth() + 1)
   const nextMonth = next.toISOString().slice(0, 7), used = Boolean(plan?.month)
@@ -41,14 +43,15 @@ function FixedForm({ plan, clients, people, close, saved }) {
     const form = Object.fromEntries(new FormData(event.currentTarget))
     setWorking(true); setError('')
     try {
-      await api('/fixed-work' + (plan ? '/' + plan._id : ''), plan ? 'PATCH' : 'POST', { client: form.client || plan.client, kind: form.kind || plan.kind, name: form.name, quantity: Number(form.quantity), assignee: form.assignee, time: form.time, active: plan ? form.active === 'on' : true, startMonth: form.startMonth || plan.startMonth })
+      await api('/fixed-work' + (plan ? '/' + plan._id : ''), plan ? 'PATCH' : 'POST', { client: client?._id || form.client || plan.client, kind, setOf: Number(form.setOf) || 1, name: form.name, quantity: Number(form.quantity), assignee: form.assignee, time: form.time, active: plan ? form.active === 'on' : true, startMonth: form.startMonth || plan.startMonth })
       await saved()
     } catch (problem) { setError(problem.message); setWorking(false) }
   }
   return <Dialog title={plan ? 'Edit fixed work' : 'Add fixed monthly work'} close={close} busy={working}><form className="form-grid" onSubmit={submit}>
-    <label>Client<select name="client" required disabled={used} defaultValue={plan?.client || ''}><option value="">Select client</option>{clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>
-    <label>Type<select name="kind" disabled={used} defaultValue={plan?.kind || 'graphic'}>{Object.entries(taskKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select></label>
-    <label>How many each month<input name="quantity" type="number" min={1} max={100} required defaultValue={plan?.quantity || 12} /></label>
+    {!client && <label>Client<select name="client" required disabled={used} defaultValue={plan?.client || ''}><option value="">Select client</option>{clients.map(client => <option key={client._id} value={client._id}>{client.title}</option>)}</select></label>}
+    <label>Type<select disabled={used} value={kind + (kind === 'graphic' && set ? '-set' : '')} onChange={event => { const [next, sets] = event.target.value.split('-'); setKind(next); setSet(Boolean(sets)) }}><option value="graphic">Single creative</option><option value="graphic-set">Creative set (carousel)</option>{Object.entries(taskKinds).filter(([key]) => key !== 'graphic').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+    {kind === 'graphic' && set && <label>Posts in each set<input name="setOf" type="number" min={2} max={20} required defaultValue={plan?.setOf > 1 ? plan.setOf : 4} /></label>}
+    <label>{kind === 'graphic' && set ? 'How many sets each month' : 'How many each month'}<input name="quantity" type="number" min={1} max={100} required defaultValue={plan?.quantity || 12} /></label>
     <label>Due time<input name="time" type="time" required defaultValue={plan?.time || '18:00'} /></label>
     <label className="wide">Give to<select name="assignee" defaultValue={plan?.assignee || ''}><option value="">Nobody yet, put in Unassigned</option>{people.map(person => <option key={person._id} value={person._id}>{person.name}</option>)}</select></label>
     <label>Name on the task<small>Optional</small><input name="name" maxLength={60} defaultValue={plan?.name} placeholder="Creative" /></label>
@@ -59,27 +62,29 @@ function FixedForm({ plan, clients, people, close, saved }) {
     <div className="dialog-actions wide"><button type="button" className="button secondary" disabled={working} onClick={close}>Cancel</button><button className="button primary" disabled={working}>{working ? 'Saving…' : 'Save'}</button></div>
   </form></Dialog>
 }
-export function FixedWork({ clients, team, reload }) {
-  const [plans, setPlans] = useState(null)
+// Shows every client, or one client on their own page. `plans` are given to someone who can only look.
+export function FixedWork({ client: only, clients, team, reload, plans: given }) {
+  const [loaded, setPlans] = useState(null)
+  const plans = given || (only ? loaded?.filter(plan => plan.client === only._id) : loaded)
   const [dialog, setDialog] = useState(null)
   const [error, setError] = useState('')
   const load = useCallback(() => api('/fixed-work').then(value => { setPlans(value); setError('') }).catch(problem => setError(problem.message)), [])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (!given) void load() }, [load, given])
   const name = id => clients.find(client => client._id === id)?.title || 'Deleted client'
   const groups = [...new Set((plans || []).map(plan => plan.client))].sort((a, b) => name(a).localeCompare(name(b)))
   async function remove(plan) {
     try { await api('/fixed-work/' + plan._id, 'DELETE'); setDialog(null); await load() } catch (problem) { setDialog(null); setError(problem.message) }
   }
-  return <section className="panel"><div className="panel-head"><div><h2>Fixed monthly work</h2><p>What each client gets every month. The CRM creates these tasks for you.</p></div>
-    <button type="button" className="button primary" onClick={() => setDialog({})}><Plus size={16} />Add fixed work</button></div>
+  return <section className="panel"><div className="panel-head"><div><h2>{only ? 'Every month' : 'Fixed monthly work'}</h2><p>{only ? 'Creatives, sets, reels, videos and stories this client gets.' : 'What each client gets every month.'} The CRM creates these tasks for you.</p></div>
+    {!given && <button type="button" className="button primary" onClick={() => setDialog({})}><Plus size={16} />{only ? 'Add monthly content' : 'Add fixed work'}</button>}</div>
     {error && <p className="error" role="alert">{error}</p>}
-    {plans?.length ? groups.map(client => <div className="fw-client" key={client}><h3>{name(client)}</h3><ul>{plans.filter(plan => plan.client === client).map(plan => <li key={plan._id}>
-      <strong>{plan.name || taskKinds[plan.kind]}: {plan.quantity} a month</strong><span>{plan.assignee ? <Person team={team} id={plan.assignee} /> : 'Unassigned box'}</span><span>Due by {clockLabel(plan.time)}</span>
+    {plans?.length ? groups.map(client => <div className="fw-client" key={client}>{!only && <h3>{name(client)}</h3>}<ul>{plans.filter(plan => plan.client === client).map(plan => <li key={plan._id}>
+      <strong>{planLabel(plan)}: {plan.quantity} a month{plan.setOf > 1 && <small>{plan.setOf} posts in each set</small>}</strong><span>{plan.assignee ? <Person team={team} id={plan.assignee} /> : 'Unassigned box'}</span><span>Due by {clockLabel(plan.time)}</span>
       <span>{!plan.active ? <Badge status="Paused" /> : plan.month ? 'Created for ' + formatMonth(plan.month) : 'Starts ' + formatMonth(plan.startMonth)}</span>
-      <div><button type="button" className="icon-button" aria-label={'Edit ' + (plan.name || taskKinds[plan.kind]) + ' for ' + name(client)} onClick={() => setDialog({ plan })}><Pencil size={15} /></button>
-        <button type="button" className="icon-button" aria-label={'Delete ' + (plan.name || taskKinds[plan.kind]) + ' for ' + name(client)} onClick={() => setDialog({ remove: plan })}><Trash2 size={15} /></button></div></li>)}</ul></div>)
-      : plans ? <Empty title="No fixed work yet" text="For example, 12 creatives, 12 stories and 5 videos for a client every month." /> : !error && <div className="empty" role="status">Loading…</div>}
-    {dialog && !dialog.remove && <FixedForm plan={dialog.plan} clients={clients} people={team.filter(person => person.active !== false)} close={() => setDialog(null)} saved={async () => { setDialog(null); await Promise.all([load(), reload()]) }} />}
+      {!given && <div><button type="button" className="icon-button" aria-label={'Edit ' + planLabel(plan) + ' for ' + name(client)} onClick={() => setDialog({ plan })}><Pencil size={15} /></button>
+        <button type="button" className="icon-button" aria-label={'Delete ' + planLabel(plan) + ' for ' + name(client)} onClick={() => setDialog({ remove: plan })}><Trash2 size={15} /></button></div>}</li>)}</ul></div>)
+      : plans ? <Empty title="No fixed work yet" text={given ? '' : 'For example, 12 creatives, 12 stories and 5 videos every month.'} /> : !error && <div className="empty" role="status">Loading…</div>}
+    {dialog && !dialog.remove && <FixedForm plan={dialog.plan} client={only} clients={clients} people={team.filter(person => person.active !== false)} close={() => setDialog(null)} saved={async () => { setDialog(null); await Promise.all([load(), reload()]) }} />}
     {dialog?.remove && <Dialog title="Stop this fixed work?" close={() => setDialog(null)}><div className="detail-body"><p>No new tasks will be created. Tasks that already exist stay on the board.</p><div className="dialog-actions"><button type="button" className="button secondary" onClick={() => setDialog(null)}>Keep</button><button type="button" className="button project-delete-confirm" onClick={() => remove(dialog.remove)}>Stop and delete</button></div></div></Dialog>}
   </section>
 }

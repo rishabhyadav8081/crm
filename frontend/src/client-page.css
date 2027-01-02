@@ -1,0 +1,21 @@
+.cl-back { justify-self: start; }
+.cl-facts { padding: 16px 18px; }
+.cl-facts dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cl-pad { padding: 12px 18px; font-size: .88rem; }
+.cl-remove { display: flex; justify-content: flex-end; }
+.cl-marks { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.cl-marks i { padding: 2px 8px; border-radius: 6px; background: #f4eeea; color: #7b6963; font-size: .72rem; font-style: normal; font-weight: 600; }
+.cl-marks .cl-ready { background: #e6f3e9; color: #306342; }
+.cl-files > li > svg { flex: none; color: #a0583c; }
+.po-list.cl-files li > div:nth-child(2) { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
+.cl-files li > div:nth-child(2) span { display: block; font-size: .82rem; color: #706260; }
+.cl-files .po-actions { flex-wrap: wrap; align-items: center; }
+.cl-dates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 18px; border-top: 1px solid #f0eae7; }
+.cl-dates label { display: grid; gap: 5px; font-size: .84rem; font-weight: 650; }
+.cl-older { padding: 12px 18px; border-top: 1px solid #f0eae7; font-size: .88rem; }
+.cl-share { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+.cp-contract { display: grid; gap: 14px; padding: 18px; }
+.cp-contract > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cp-contract svg { flex: none; }
+@media (max-width: 560px) { .cl-list .cp-amount strong:empty { display: none; } .cl-dates label { flex: 1 1 130px; } .cl-dates input { width: 100%; } }
+.cp-contract .cp-main { flex: 1 1 200px; overflow-wrap: anywhere; }

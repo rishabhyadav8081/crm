@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, BellRing, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, House, Images, Layers, Play, Plus, Printer, ReceiptText } from 'lucide-react'
+import { ArrowRight, BellRing, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Download, ExternalLink, FileText, House, Images, Layers, Play, Plus, Printer, ReceiptText } from 'lucide-react'
 import { postingSummary, previewType } from '../../shared/content-calendar.js'
 import { projectTotals } from '../../shared/client-billing.js'
 import { openStages } from '../../shared/client-portal.js'
@@ -12,8 +12,9 @@ import { Profile } from './Profile.jsx'
 import { amount, api, Avatar, Badge, Brand, dateKey, Dialog, Empty, formatDate, formatMonth, MonthPicker, today } from './ui.jsx'
 import './content-calendar.css'
 import './client-portal.css'
+import './client-page.css'
 
-const pages = [['home', 'Home', House], ['calendar', 'Calendar', CalendarDays], ['media', 'Media', Images], ['tasks', 'Tasks', ClipboardList], ['bills', 'Bills', ReceiptText]]
+const pages = [['home', 'Home', House], ['calendar', 'Calendar', CalendarDays], ['media', 'Media', Images], ['tasks', 'Tasks', ClipboardList], ['bills', 'Bills', ReceiptText], ['contract', 'Contract', FileText]]
 const currentPage = () => { const value = location.hash.slice(1).split('/')[0]; return pages.some(([key]) => key === value) ? value : 'home' }
 const monthOf = value => value ? dateKey(new Date(value)).slice(0, 7) : ''
 const shift = (month, by) => {
@@ -217,6 +218,14 @@ function Bills({ data }) {
       : <section className="panel"><Empty title="No bills yet" /></section>}</>
 }
 
+function Contract({ data }) {
+  const { contract } = data, file = '/api/client-portal/contract'
+  return <><div className="cp-head"><div><h1>Contract</h1><p>Your agreement with Brands in House.</p></div></div>
+    {contract ? <section className="panel cp-contract"><div><FileText size={22} aria-hidden="true" /><div className="cp-main"><strong>{contract.name}</strong><small>{contract.start ? 'From ' + formatDate(contract.start) + (contract.end ? ' until ' + formatDate(contract.end) : '') : contract.end ? 'Until ' + formatDate(contract.end) : 'Added ' + formatDate(contract.at)}</small></div>
+      <a className="button secondary" href={file} download><Download size={15} />Download</a>{/\.(pdf|jpe?g|png)$/i.test(contract.name) && <a className="button primary" href={file + '/view'} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />Open</a>}</div></section>
+      : <section className="panel"><Empty title="No contract yet" text="Ask your manager for a copy." /></section>}</>
+}
+
 // Everything a client account can open.
 export function ClientPortal({ user, onLogout, onProfile }) {
   const [page, setPage] = useState(currentPage)
@@ -250,10 +259,10 @@ export function ClientPortal({ user, onLogout, onProfile }) {
   const waiting = data?.invoices.filter(invoice => billBalance(invoice) > 0 && invoice.reminder).length
   const props = { data, calendar: items, month, setMonth, go, clients: calendar?.clients || {}, onError: fail,
     onContent: item => setDialog({ item }), onRequest: request => setDialog({ request: request._id }), newTask: () => setDialog({ form: true }) }
-  const View = { home: Home, calendar: Calendar, media: Media, tasks: Tasks, bills: Bills }[page]
+  const View = { home: Home, calendar: Calendar, media: Media, tasks: Tasks, bills: Bills, contract: Contract }[page]
   return <div className="cp-shell">
     <header className="cp-bar"><a href="#home" aria-label="Home"><Brand /></a>
-      <nav aria-label="Main navigation">{pages.map(([key, label, Icon]) => <a key={key} href={'#' + key} aria-current={page === key ? 'page' : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span>
+      <nav aria-label="Main navigation">{pages.filter(([key]) => key !== 'contract' || data?.contract).map(([key, label, Icon]) => <a key={key} href={'#' + key} aria-current={page === key ? 'page' : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span>
         {key === 'bills' && waiting > 0 && <em aria-label={waiting + (waiting === 1 ? ' bill reminder' : ' bill reminders')}>{waiting}</em>}</a>)}</nav>
       <button type="button" className="cp-account" onClick={() => setDialog({ profile: true })} aria-label="Open profile and account settings"><Avatar person={user} /><span>{user.name}</span></button></header>
     <main className="cp-content">
