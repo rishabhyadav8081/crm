@@ -122,8 +122,8 @@ app.use((error, _req, res, _next) => {
   if (error.name === 'MongoServerSelectionError' || error.name === 'MongooseServerSelectionError' || error.name === 'MongoNetworkError') {
     return res.status(503).json({ error: 'The CRM database is temporarily unavailable. Try again shortly.' })
   }
-  if (status >= 500) console.error(error)
-  res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server.' : error.message })
+  if (status >= 500) console.error(error.written ? error.message : error, error.detail || '')
+  res.status(status).json({ error: status >= 500 && !error.written ? 'Something went wrong on the server.' : error.message, ...(error.setup ? { setup: true } : {}) })
 })
 
 export default app

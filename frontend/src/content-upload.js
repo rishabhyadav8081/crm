@@ -13,7 +13,7 @@ async function sendChunk(path, file, session, offset, size, signal) {
   const response = await fetch('/api' + path + '/' + session, { method: 'PUT', signal,
     headers: { 'Content-Type': 'application/octet-stream', 'X-Upload-Offset': String(offset) }, body: file.slice(offset, offset + size) })
   const data = await response.json()
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Upload failed.'), { status: response.status })
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Upload failed.'), { status: response.status, setup: data.setup })
   return data
 }
 

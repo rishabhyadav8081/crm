@@ -28,6 +28,8 @@ export const calendarItemSchema = new Schema({
     ready: { type: Boolean, default: false, validate: function (value) { return !value || this.attachments.length > 0 } },
     // Files sent by an editor before a review stage. They become ready when the review passes.
     awaitingApproval: { type: Boolean, default: false },
+    // Extra work kept for a later task of this client. It is not sent for approval until someone uses it.
+    saved: { type: Boolean, default: undefined },
     // Decided by a manager and an admin after the files are ready. Content that was ready before approvals existed has none.
     review: { type: new Schema({ state: { type: String, enum: ['waiting', 'approved', 'rejected'], required: true }, approvals: [{ _id: false, role: String, by: String, name: String, at: Date }], comment: String, name: String, at: Date }, { _id: false }), default: undefined },
     reviewLog: { type: [{ _id: false, action: String, role: String, by: String, name: String, comment: String, at: Date }], default: undefined },

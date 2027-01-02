@@ -1,8 +1,8 @@
 import { management } from '../../shared/workspace.js'
-import { assignsWork, duration, fileKinds, isCombined, isCameraWorker, isLate, isRunning, needsFiles, taskKinds, taskStatuses as statuses, timeSpent } from '../../shared/work.js'
+import { assignsWork, duration, extraPosts, fileKinds, filesNeeded, isCombined, isCameraWorker, isLate, isRunning, needsFiles, taskKinds, taskStatuses as statuses, timeSpent } from '../../shared/work.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, Flag, Pause, Pencil, Play, Plus, RefreshCw, Upload } from 'lucide-react'
+import { Check, Copy, Flag, Pause, Pencil, Play, Plus, RefreshCw, Upload } from 'lucide-react'
 import { ClientRequests } from './ClientRequests.jsx'
 import { BulkUpload } from './BulkUpload.jsx'
 import { TransferRequests, TransferWork } from './Transfers.jsx'
@@ -34,6 +34,7 @@ function TaskContent({ task, user, reload }) {
     <div className="task-content-head"><div><h3>Finished files</h3><p>{combined ? 'Upload them together as a ZIP or files, now or in parts. ' : ''}These go to a manager and admin for approval, then to posting.</p></div>
       <button type="button" className="button primary" disabled={!data || !settings} onClick={() => setOpen(true)}><Upload size={16} />{combined ? 'Bulk upload' : 'Send files'}</button></div>
     <SentCount task={task} />
+    {!!data?.saved?.length && <SavedWork key={data.saved.map(item => item.id).join()} task={task} items={data.saved} done={async () => { await Promise.all([load(), reload()]) }} />}
     {!!data?.items.length && <ul>{data.items.map(item => <li key={item.id}><MediaCollage item={item} /><strong>{item.title}</strong>
       <span>{item.date ? formatDate(item.date) + ' · ' : ''}{contentState(item).label}</span>{item.review?.state === 'rejected' && <><p className="rv-comment">{item.review.comment}</p><a className="text-button" href={'#dropbox/' + item.id}>Change the files</a></>}</li>)}</ul>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -41,6 +42,24 @@ function TaskContent({ task, user, reload }) {
     {open && !combined && <DropDialog user={user} task={task} clients={data.clients} settings={settings} close={() => setOpen(false)}
       saved={async () => { setOpen(false); await Promise.all([load(), reload()]) }} />}
   </section>
+}
+
+// Extra work from earlier. As much as this task still needs is already selected.
+function SavedWork({ task, items, done }) {
+  const needed = isCombined(task) ? filesNeeded(task) - (task.sent || 0) : 1
+  const [chosen, setChosen] = useState(() => { const extra = extraPosts(items.map(item => item.attachments.length), needed); return items.filter((_item, index) => !extra[index]).map(item => item.id) })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const selected = items.filter(item => chosen.includes(item.id)), files = selected.reduce((total, item) => total + item.attachments.length, 0)
+  async function use() {
+    setBusy(true); setError('')
+    try { await api('/content-calendar/source/task/' + task._id + '/saved', 'PUT', { items: selected.map(item => item.id) }); await done() } catch (problem) { setError(problem.message); setBusy(false) }
+  }
+  return <div className="tr-box sw-box"><p><strong>Saved work for this client.</strong> Select what belongs to this task. You do not have to upload it again.</p>
+    <ul className="am-list">{items.map(item => <li key={item.id}><label><MediaCollage item={item} /><span className="am-title"><input type="checkbox" disabled={busy} checked={chosen.includes(item.id)} onChange={() => setChosen(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])} /><span><strong>{item.title}</strong></span></span></label></li>)}</ul>
+    {error && <p className="error" role="alert">{error}</p>}
+    <div><button type="button" className="button primary" disabled={busy || !selected.length} onClick={use}><Check size={16} />{busy ? 'Sending…' : 'Mark ' + files + ' complete and send for approval'}</button></div>
+  </div>
 }
 
 const contentKind = kind => fileKinds.includes(kind)

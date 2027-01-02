@@ -1,11 +1,14 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Check, Pause, Play, Upload } from 'lucide-react'
-import { duration, inOrder, isCombined, isLate, isOpen, isRunning, needsFiles, personReport, taskKinds, timeSpent } from '../../shared/work.js'
-import { Empty, today } from './ui.jsx'
+import { duration, inOrder, isCombined, isLate, isOpen, isRunning, needsFiles, personReport, suitsTask, taskKinds, timeSpent } from '../../shared/work.js'
+import { api, Empty, today } from './ui.jsx'
 import { dueLabel, SentCount, TaskCard, taskIcons, taskState } from './WorkCard.jsx'
 
 // One person's work, in order. The first one is what to do now.
 export function MyWork({ user, tasks, clients, now, open, update, busy }) {
+  const [saved, setSaved] = useState([])
+  useEffect(() => { api('/saved-work').then(setSaved).catch(() => {}) }, [tasks])
+  const savedFor = task => needsFiles(task) ? saved.filter(item => item.client === task.client && suitsTask(item, task)).reduce((total, item) => total + item.files, 0) : 0
   const own = tasks.filter(task => task.assignees.includes(user._id))
   const list = own.filter(isOpen).sort(inOrder)
   const review = own.filter(task => task.status === 'In review')
@@ -24,6 +27,7 @@ export function MyWork({ user, tasks, clients, now, open, update, busy }) {
           <span className="wb-meta"><Icon size={14} aria-hidden="true" /><span>{taskKinds[task.kind || 'other']}{task.client && ' · ' + (clients.find(client => client._id === task.client)?.title || 'Client')} · Due {dueLabel(task)}</span></span>
           <SentCount task={task} />
           {(task.priority || state.label) && <span className="wb-tags">{task.priority && <i className="wb-tag wb-tag-important">Priority</i>}{state.label && <i className={'wb-tag wb-tag-' + state.key}>{state.label}</i>}</span>}
+          {savedFor(task) > 0 && <span className="sw-hint">{savedFor(task)} saved {savedFor(task) === 1 ? 'file' : 'files'} can be used here</span>}
           {comment && <span className="mw-comment">{comment}</span>}</button>
         <div className="mw-actions"><span className="mw-time">{ms > 60_000 || running ? duration(ms) : ''}</span>
           {running ? <button type="button" className="button secondary" disabled={busy} onClick={() => update(task, { action: 'timer', running: false })}><Pause size={15} />Pause</button>

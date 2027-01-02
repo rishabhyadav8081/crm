@@ -25,6 +25,7 @@ export function contentState(item) {
   const { posted, total, status } = postingSummary(item.destinations)
   if (status === 'posted') return { key: 'posted', label: 'All posted' }
   if (status === 'partial') return { key: 'partial', label: posted + ' of ' + total + ' posted' }
+  if (item.saved) return { key: 'planned', label: 'Saved for a later task' }
   if (item.awaitingApproval) return { key: 'planned', label: 'In project review' }
   if (item.review?.state === 'rejected') return { key: 'planned', label: 'Sent back' }
   if (item.ready && item.review?.state === 'waiting') return { key: 'planned', label: 'Waiting for approval' }

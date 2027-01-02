@@ -33,7 +33,7 @@ export function createCalendarStore({ Item, Project, Task, clientScope, socialCa
         edit: async (user, itemId, version, body) => run(itemId, version, async (item, project) => { const scope = await clientScope(user); must(scope instanceof Set && itemClients(item).every(value => scope.has(value)), 403, 'Client is not available.'); return editCalendarItem(body, user, item, project, scope) }),
         claim: async (user, itemId, version, claimed) => run(itemId, version, async (item, project) => ({ socialManagerIds: claimCalendarItem(claimed, user, item, project) })),
         assign: async (user, itemId, version, values) => run(itemId, version, async (item, project) => { const parsed = ids.parse(values); const candidates = await socialCandidates(parsed); return { socialManagerIds: assignCalendarSocialManagers(parsed, user, item, project, candidates) } }),
-        ready: async (user, itemId, version, value) => run(itemId, version, async (item, project) => { await inScope(user, item); return { ready: setCalendarReady(value, user, item, project), ...(value ? { awaitingApproval: false, ...(item.ready ? {} : { review: newReview() }) } : { review: undefined }) } }),
+        ready: async (user, itemId, version, value) => run(itemId, version, async (item, project) => { await inScope(user, item); return { ready: setCalendarReady(value, user, item, project), ...(value ? { awaitingApproval: false, saved: undefined, ...(item.ready ? {} : { review: newReview() }) } : { review: undefined }) } }),
         post: async (user, itemId, version, body, now) => run(itemId, version, async (item, project) => ({ destinations: markCalendarDestination(body, user, item, project, now) }))
     }
 }

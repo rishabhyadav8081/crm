@@ -38,18 +38,24 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
     const readBox = async user => {
         const visible = user?.role === 'client' ? null : await visibleTo(user)
         if (!visible) return []
-        return readCalendarBox(user, { loadItems: () => find({ date: null, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content is waiting in the box.'), loadProjects, loadClientScope })
+        return readCalendarBox(user, { loadItems: () => find({ date: null, saved: { $ne: true }, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content is waiting in the box.'), loadProjects, loadClientScope })
     }
     const readSource = async (user, type, id) => {
         const visible = await visibleTo(user)
         if (!visible) return []
         return readCalendarSource(user, { loadItems: () => find({ 'source.type': type, 'source.id': id, ...visible }, { createdAt: -1, _id: -1 }, 'Too much content.'), loadProjects, loadClientScope })
     }
+    // Extra work of one client that is waiting for a task. Staff see their own.
+    const readSaved = async (user, client) => {
+        const visible = user?.role === 'client' ? null : await visibleTo(user)
+        if (!visible) return []
+        return readCalendarSource(user, { loadItems: () => Item.find({ $and: [visible, { saved: true, ready: false, 'attachments.0': { $exists: true } }, client ? { clientId: client } : {}] }).sort({ createdAt: 1, _id: 1 }).limit(300).lean(), loadProjects, loadClientScope })
+    }
     // Everything people dropped, newest first. Staff see their own, and the social team also sees what others finished.
     const readDropped = async (user, { person, state }) => {
         const visible = user?.role === 'client' ? null : await visibleTo(user)
         if (!visible) return []
-        const states = { waiting: { ready: true, 'review.state': 'waiting' }, rejected: { 'review.state': 'rejected' }, approved: { ready: true, $or: [{ review: null }, { 'review.state': 'approved' }] } }
+        const states = { saved: { saved: true }, waiting: { ready: true, 'review.state': 'waiting' }, rejected: { 'review.state': 'rejected' }, approved: { ready: true, $or: [{ review: null }, { 'review.state': 'approved' }] } }
         const query = { $and: [visible, { attachments: { $ne: [] } }, person ? { createdBy: person } : {}, states[state] || {}] }
         return readCalendarSource(user, { loadItems: () => Item.find(query).sort({ updatedAt: -1, _id: -1 }).limit(200).lean(), loadProjects, loadClientScope })
     }
@@ -60,5 +66,5 @@ export function createCalendarDatabase({ Item, Task, Project, Client, User, Targ
         const rows = await Item.find({ date: { $ne: null }, ...visible }).sort({ date: -1, _id: -1 }).skip(page * size).limit(size + 1).lean()
         return { items: await readCalendarSource(user, { loadItems: () => rows.slice(0, size), loadProjects, loadClientScope }), more: rows.length > size }
     }
-    return { store, readMonth, readBox, readSource, readGallery, readDropped, targets: createCalendarTargets({ Target, Client, Item }) }
+    return { store, readMonth, readBox, readSource, readGallery, readDropped, readSaved, targets: createCalendarTargets({ Target, Client, Item }) }
 }
