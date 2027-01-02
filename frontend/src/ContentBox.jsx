@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarPlus, ClipboardList, Files, FolderKanban, Image, Inbox, Layers, Plus, Trash2, Upload } from 'lucide-react'
+import { CalendarPlus, ClipboardList, Clapperboard, Files, FolderUp, FolderKanban, Image, Inbox, Layers, Plus, Trash2, Upload } from 'lucide-react'
 import { cleanFileName, contentKinds, contentPlatforms, itemClients, previewType } from '../../shared/content-calendar.js'
+import { BulkUpload } from './BulkUpload.jsx'
+import { isZip } from './unzip.js'
 import { calendarPath, fileProblem, uploadContentFile } from './content-upload.js'
 import { LocalMedia, MediaCollage, MediaThumb } from './ContentMedia.jsx'
 import { contentApproved } from '../../shared/work.js'
 import { api, Dialog, today } from './ui.jsx'
 
 export const kindLabels = { video: 'Video', graphic: 'Graphic', other: 'Other' }
-const kindOf = file => file.type.startsWith('video/') || previewType(file.name) === 'video' ? 'video' : file.type.startsWith('image/') ? 'graphic' : 'other'
+export const kindOf = file => file.type.startsWith('video/') || previewType(file.name) === 'video' ? 'video' : file.type.startsWith('image/') ? 'graphic' : 'other'
 const cleanName = (name, task) => ((task ? task.title.slice(0, 100) + ' - ' : '') + cleanFileName(name)).slice(0, 160)
 
 export function DropBox({ choose, label }) {
@@ -29,32 +31,15 @@ export function PostMode({ count, mode, setMode }) {
   </fieldset>
 }
 
-// A task fills in the title and client, so its files arrive in the box under the task's name.
-// `options` are the person's own projects and open tasks, so work can be filed under one of them.
-export function DropDialog({ initialFiles = [], task, client, clients, options, settings, close, saved }) {
-  const [files, setFiles] = useState(() => initialFiles.map(file => ({ file, title: cleanName(file.name, task) })))
-  const [mode, setMode] = useState('')
-  const [title, setTitle] = useState(task?.title || '')
-  const [clientId, setClientId] = useState(task?.client || client || '')
-  const [under, setUnder] = useState('')
+// Sends files to the content box. Each job is one item there: { files, details, uploaded: 0 }.
+// Finished steps are remembered, so Retry never adds content twice.
+export function useUploads(settings, saved) {
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState('')
   const jobs = useRef(null)
   const controller = useRef(null)
   useEffect(() => () => controller.current?.abort(), [])
-  const several = files.length > 1
-  const separate = several && mode === 'single'
-  const working = Boolean(progress?.active)
-  const tasks = (options?.tasks || []).filter(entry => entry.client === clientId), projects = (options?.projects || []).filter(entry => entry.client === clientId)
-
-  function add(list) {
-    const added = Array.from(list)
-    const problem = fileProblem(added, files.length)
-    setError(problem)
-    if (!problem) setFiles(current => [...current, ...added.map(file => ({ file, title: cleanName(file.name, task) }))])
-  }
-  // Each job is one item in the box. Finished steps are remembered, so Retry never adds content twice.
-  async function run() {
+  async function retry() {
     const abort = new AbortController()
     controller.current = abort
     setError('')
@@ -84,24 +69,53 @@ export function DropDialog({ initialFiles = [], task, client, clients, options, 
       setProgress(value => ({ ...value, active: false }))
     }
   }
+  const start = list => { jobs.current = list; void retry() }
+  return { jobs, progress, error, setError, working: Boolean(progress?.active), start, retry }
+}
+export function UploadProgress({ progress, error, retry }) {
+  return <div className="detail-body cc-detail">
+    <div className="cc-upload" role="status"><strong>{progress.name}</strong>
+      <progress max={progress.total} value={progress.done + (progress.percent || 0) / 100} aria-label="Upload progress" />
+      <span>{progress.active ? progress.percent + '% · ' + progress.eta : 'Paused'} · File {Math.min(progress.done + 1, progress.total)} of {progress.total}</span></div>
+    {error && <p className="error" role="alert">{error}</p>}
+    {progress.active ? <p>Keep this page open until the upload finishes.</p>
+      : <div className="dialog-actions"><button type="button" className="button primary" onClick={retry}>Retry</button></div>}
+  </div>
+}
+
+// A task fills in the title and client, so its files arrive in the box under the task's name.
+// `options` are the person's own projects and open tasks, so work can be filed under one of them.
+export function DropDialog({ user, initialFiles = [], task, client, clients, options, settings, close, saved }) {
+  const [bulk, setBulk] = useState(() => initialFiles.some(isZip) ? initialFiles : null)
+  const [files, setFiles] = useState(() => initialFiles.map(file => ({ file, title: cleanName(file.name, task) })))
+  const [mode, setMode] = useState('')
+  const [title, setTitle] = useState(task?.title || '')
+  const [clientId, setClientId] = useState(task?.client || client || '')
+  const [under, setUnder] = useState('')
+  const { jobs, progress, error, setError, working, start, retry } = useUploads(settings, saved)
+  const several = files.length > 1
+  const separate = several && mode === 'single'
+  const tasks = (options?.tasks || []).filter(entry => entry.client === clientId), projects = (options?.projects || []).filter(entry => entry.client === clientId)
+
+  function add(list) {
+    const added = Array.from(list)
+    // A ZIP is opened and arranged in Bulk upload, with the files that are already here.
+    if (added.some(isZip)) return setBulk([...files.map(row => row.file), ...added])
+    const problem = fileProblem(added, files.length)
+    setError(problem)
+    if (!problem) setFiles(current => [...current, ...added.map(file => ({ file, title: cleanName(file.name, task) }))])
+  }
   function submit(event) {
     event.preventDefault()
     if (!files.length) return setError('Drop at least one file.')
     if (several && !mode) return setError('Choose whether these files are a set or single posts.')
     const make = (rows, name, isSet) => ({ files: rows.map(row => row.file), uploaded: 0,
       details: { title: name.trim(), clientId, kind: kindOf(rows[0].file), isSet, ...(task ? { taskId: task._id } : under ? { [under.startsWith('task:') ? 'taskId' : 'projectId']: under.slice(under.indexOf(':') + 1) } : {}) } })
-    jobs.current = separate ? files.map(row => make([row], row.title, false)) : [make(files, title, several)]
-    void run()
+    start(separate ? files.map(row => make([row], row.title, false)) : [make(files, title, several)])
   }
+  if (bulk) return <BulkUpload user={user} initialFiles={bulk} task={task} client={clientId} clients={clients} settings={settings} close={close} saved={saved} />
   return <Dialog title={task ? 'Send finished files' : 'Drop finished work'} context={task?.title} close={() => jobs.current?.some(job => job.id) ? saved(0) : close()} busy={working} className="cc-dialog">
-    {progress ? <div className="detail-body cc-detail">
-      <div className="cc-upload" role="status"><strong>{progress.name}</strong>
-        <progress max="100" value={progress.percent || 0} aria-label="Upload progress" />
-        <span>{progress.active ? progress.percent + '% · ' + progress.eta : 'Paused'} · File {Math.min(progress.done + 1, progress.total)} of {progress.total}</span></div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {progress.active ? <p>Keep this page open until the upload finishes.</p>
-        : <div className="dialog-actions"><button type="button" className="button primary" onClick={run}>Retry</button></div>}
-    </div> : <form className="form-grid" onSubmit={submit}>
+    {progress ? <UploadProgress progress={progress} error={error} retry={retry} /> : <form className="form-grid" onSubmit={submit}>
       <label className="wide">Client<select required disabled={Boolean(task?.client)} value={clientId} onChange={event => { setClientId(event.target.value); setUnder('') }}>
         <option value="">Select client</option>{clients.map(entry => <option key={entry._id} value={entry._id}>{entry.title}</option>)}</select></label>
       {!task && clientId && (tasks.length > 0 || projects.length > 0) && <label className="wide">What is this for?<select value={under} onChange={event => { setUnder(event.target.value); const chosen = tasks.find(entry => 'task:' + entry._id === event.target.value); if (chosen && !title) setTitle(chosen.title) }}>
@@ -182,7 +196,7 @@ export function BoxEditDialog({ item, clients, close, save }) {
   </Dialog>
 }
 
-export function ContentBox({ team = [], setInBox, items, names, client, setClient, canAdd, canArrange, dragging, startDrag, endDrag, returnItem, addFiles, onSelect, onSchedule }) {
+export function ContentBox({ team = [], setInBox, items, names, client, setClient, canAdd, canArrange, dragging, startDrag, endDrag, returnItem, addFiles, addBulk, onSelect, onSchedule }) {
   const [over, setOver] = useState(false)
   const counts = useMemo(() => {
     const result = {}
@@ -204,7 +218,8 @@ export function ContentBox({ team = [], setInBox, items, names, client, setClien
       else addFiles(Array.from(event.dataTransfer.files))
     }}>
     <div className="cc-box-head"><h2><Inbox size={18} aria-hidden="true" />Content box <span>{items.length}</span></h2>
-      {canAdd && <button type="button" className="button primary" onClick={() => addFiles([])}><Plus size={16} />Drop content</button>}</div>
+      </div>
+    {canAdd && <div className="cc-box-add"><button type="button" className="button primary" onClick={() => addFiles([])}><Plus size={16} />Drop content</button><button type="button" className="button secondary" onClick={addBulk}><FolderUp size={16} />Bulk upload</button></div>}
     <select className="cc-box-filter" aria-label="Filter by client" value={client} onChange={event => setClient(event.target.value)}>
       <option value="">All clients ({items.length})</option>
       {client && !counts.some(([id]) => id === client) && <option value={client}>{names[client] || 'Unknown client'} (0)</option>}
@@ -219,6 +234,7 @@ export function ContentBox({ team = [], setInBox, items, names, client, setClien
           <strong title={item.title}>{item.title}</strong><span className="cc-box-client">{itemClients(item).map(id => names[id] || 'Unknown client').join(', ')}</span>
           <span className="cc-source">By {team.find(person => person._id === item.createdBy)?.name || 'a former team member'}</span>
           {!item.ready ? <small>{item.awaitingApproval ? 'In project review' : item.review?.state === 'rejected' ? 'Sent back' : 'Not ready yet'}</small> : !contentApproved(item) && <small>Waiting for approval</small>}
+          {!!item.usedIn?.length && <span className="cc-source"><Clapperboard size={13} aria-hidden="true" />{item.usedIn[0].posted ? 'Posted with ' : 'Goes out with '}“{item.usedIn[0].title}”</span>}
           {item.source && <span className="cc-source">{item.source.type === 'task' ? <ClipboardList size={13} aria-hidden="true" /> : <FolderKanban size={13} aria-hidden="true" />}{item.source.type === 'task' ? 'From task' : 'From project'}{!item.title.startsWith(item.source.title) && ': ' + item.source.title}</span>}</button>
       </li>)}</ul></>
       : <div className="cc-box-empty"><Image size={22} aria-hidden="true" /><p>{items.length ? 'Nothing here for this client.' : canAdd ? 'Nothing is waiting. Drop finished files here.' : 'Nothing is waiting.'}</p></div>}

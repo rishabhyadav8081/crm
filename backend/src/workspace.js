@@ -86,7 +86,7 @@ const projectDetails = schemas.projects.omit({ producer: true, editor: true, rev
 const templateDetails = z.object({ title: z.string().trim().min(1).max(80), workflow })
 const recentProjects = () => records.projects.find().sort({ createdAt: -1, _id: -1 }).limit(5).lean()
 
-async function validateWorkflow(steps) {
+export async function validateWorkflow(steps) {
   if (!steps.length) return
   const ids = [...new Set(steps.flatMap(step => [step.assignee, ...(step.contributors || []).map(person => person.assignee)]))]
   must(await User.countDocuments({ _id: { $in: ids }, active: true, deletedAt: null, role: { $ne: 'client' } }) === ids.length,

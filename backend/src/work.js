@@ -1,19 +1,64 @@
 import { z } from 'zod'
-import { approvalModes, assignsWork, isApproved, onlyCamera, personReport, planLabel, spreadDates, taskKinds } from '../../shared/work.js'
+import { approvalModes, assignsWork, isApproved, monthDue, onlyCamera, personReport, planLabel, planPlural, spreadDates, taskKinds } from '../../shared/work.js'
 import { assignments } from '../../shared/workspace.js'
 import { administrator, management, must } from './access.js'
 import { CalendarItem } from './content-calendar-model.js'
 import { Task, User, records } from './db.js'
-import { clock, validateAssignees } from './tasks.js'
+import { clock, countTaskFiles, validateAssignees } from './tasks.js'
 import { runAutoBilling } from './client-billing.js'
-import { FixedWork, Payout, WorkSettings } from './work-models.js'
+import { FixedWork, Payout, Transfer, WorkSettings } from './work-models.js'
 import { finishApproval } from './content-review.js'
 import { todayIndia, workSettings } from './work-settings.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
 const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
 const planInput = z.object({ client: id, kind: z.enum(Object.keys(taskKinds)), name: z.string().trim().max(60).default(''), quantity: z.number().int().min(1).max(100), setOf: z.number().int().min(1).max(20).default(1),
-  assignee: id.or(z.literal('')).default(''), time: clock.default('18:00'), active: z.boolean().default(true), startMonth: monthInput }).strict()
+  assignee: id.or(z.literal('')).default(''), time: clock.default('18:00'), active: z.boolean().default(true), together: z.boolean().default(false), dueDay: z.number().int().min(1).max(31).default(10), startMonth: monthInput }).strict()
+
+const monthName = month => new Date(month + '-15T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
+const combinedFields = (plan, month, quantity, today) => ({ title: planPlural(plan) + ', ' + monthName(month), description: plan.setOf > 1 ? quantity + ' sets of ' + plan.setOf + ' posts each.' : '',
+  deadline: monthDue(month, plan.dueDay, today), time: plan.time, kind: plan.kind, client: plan.client, owner: plan.owner, status: 'Assigned', quantity, setOf: plan.setOf || 1, sent: 0, approved: 0 })
+// More work in the same month is added to the open task. If that one is finished or was deleted, the extra work gets its own.
+async function makeCombined(plan, month, made, assignees, today) {
+  const key = plan._id + ':' + month + ':all', quantity = plan.quantity - made
+  const done = { $set: { month, made: plan.quantity } }
+  if (made) {
+    // Only one server adds the extra work.
+    const claimed = await FixedWork.updateOne({ _id: plan._id, month, made }, done)
+    if (!claimed.modifiedCount) return
+    const open = await Task.findOne({ fixedKey: new RegExp('^' + key), status: { $ne: 'Complete' } }).select('quantity setOf').lean()
+    if (open) {
+      const total = open.quantity + quantity
+      await Task.updateOne({ _id: open._id }, { $set: { quantity: total, ...(open.setOf > 1 ? { description: total + ' sets of ' + open.setOf + ' posts each.' } : {}) }, $inc: { revision: 1 } })
+      await countTaskFiles(open._id)
+      return
+    }
+  }
+  await Task.create({ ...combinedFields(plan, month, quantity, today), assignees, fixedKey: key + (made ? ':' + plan.quantity : ''), activity: [{ kind: 'Assigned', text: 'Created from fixed monthly work', actor: plan.owner, actorName: 'CRM', at: new Date() }] })
+    .catch(error => { if (error.code !== 11000) throw error })
+  await FixedWork.updateOne({ _id: plan._id }, done)
+}
+// Puts this month's separate tasks that nobody has touched yet into one task for each person. Work that was started stays as it is.
+async function combineTasks(plan, user, today) {
+  const month = today.slice(0, 7)
+  const tasks = await Task.find({ fixedKey: new RegExp('^' + plan._id + ':' + month + ':\\d+$'), status: 'Assigned', rework: { $ne: true }, 'timers.0': { $exists: false }, media: { $exists: false }, 'activity.kind': { $nin: ['Comment', 'Flag', 'Files'] } }).select('assignees revision priority').lean()
+  const sent = new Set((await CalendarItem.find({ 'source.type': 'task', 'source.id': { $in: tasks.map(task => String(task._id)) } }).select('source').lean()).map(item => item.source.id))
+  const groups = Map.groupBy(tasks.filter(task => !sent.has(String(task._id))), task => [...task.assignees].sort().join())
+  let combined = 0
+  for (const [people, group] of groups) {
+    if (group.length < 2) continue
+    const made = await Task.create({ ...combinedFields(plan, month, group.length, today), assignees: group[0].assignees, priority: group.some(task => task.priority), fixedKey: plan._id + ':' + month + ':all' + (people ? ':' + people : ''),
+      activity: [{ kind: 'Assigned', text: 'Combined from ' + group.length + ' separate tasks', actor: user.id, actorName: user.name, at: new Date() }] }).catch(error => { if (error.code !== 11000) throw error })
+    if (!made) continue
+    // A task that someone starts at this very moment is kept, and counted out of the combined one.
+    let removed = 0
+    for (const task of group) removed += (await Task.deleteOne({ _id: task._id, revision: task.revision, status: 'Assigned' })).deletedCount
+    if (!removed) await Task.deleteOne({ _id: made._id })
+    else if (removed !== group.length) await Task.updateOne({ _id: made._id }, { $set: { quantity: removed }, $inc: { revision: 1 } })
+    combined += removed
+  }
+  return combined
+}
 
 // Creates this month's fixed work. Safe to run at any time: a task that exists, or that someone deleted, is not created again.
 export async function makeFixedWork(today = todayIndia()) {
@@ -25,6 +70,10 @@ export async function makeFixedWork(today = todayIndia()) {
     if (!client) continue
     const person = plan.assignee && await User.findOne({ _id: plan.assignee, active: true, deletedAt: null }).select('name role access duties specialty').lean()
     const assignees = person && !onlyCamera(person) ? [plan.assignee] : []
+    if (plan.together) {
+      await makeCombined(plan, month, made, assignees, today)
+      continue
+    }
     const dates = made ? spreadDates(month, plan.quantity - made, today) : spreadDates(month, plan.quantity, today)
     const label = planLabel(plan)
     const at = new Date()
@@ -49,11 +98,11 @@ export function mountWork(app) {
   // Numbers for the menu.
   app.get('/api/work/counts', async (req, res) => {
     const { user } = req
-    if (!management(user)) return res.json({ approvals: 0, payouts: 0, sentBack: await CalendarItem.countDocuments({ createdBy: user.id, 'review.state': 'rejected' }) })
+    if (!management(user)) return res.json({ approvals: 0, payouts: 0, transfers: 0, sentBack: await CalendarItem.countDocuments({ createdBy: user.id, 'review.state': 'rejected' }) })
     // Only what still needs this person's own approval.
     const waiting = { $not: { $elemMatch: { role: user.role } } }
-    const [approvals, payouts] = await Promise.all([CalendarItem.countDocuments({ ready: true, 'review.state': 'waiting', 'review.approvals': waiting }), Payout.countDocuments({ status: 'Pending', approvals: waiting })])
-    res.json({ approvals, payouts, sentBack: 0 })
+    const [approvals, payouts, transfers] = await Promise.all([CalendarItem.countDocuments({ ready: true, 'review.state': 'waiting', 'review.approvals': waiting }), Payout.countDocuments({ status: 'Pending', approvals: waiting }), Transfer.countDocuments({ status: 'Pending' })])
+    res.json({ approvals, payouts, transfers, sentBack: 0 })
   })
   // Names for the forms. Staff can drop work for any client, but only under projects they work on. People who assign work can link any project.
   app.get('/api/work/options', async (req, res) => {
@@ -124,7 +173,20 @@ export function mountWork(app) {
       await Task.updateMany({ fixedKey: new RegExp('^' + current._id + ':' + todayIndia().slice(0, 7) + ':'), assignees: { $size: 0 }, status: 'Assigned' }, { $set: { assignees: [data.assignee] }, $inc: { revision: 1 } })
     }
     await makeFixedWork()
+    if (data.together && data.active) await combineTasks({ ...current, ...data }, req.user, todayIndia())
     res.json(await FixedWork.findById(current._id).lean())
+  })
+  // For clients that already have one task for each creative: one button puts all of them together.
+  app.post('/api/fixed-work/combine', async (req, res) => {
+    const { dueDay } = z.object({ dueDay: z.number().int().min(1).max(31) }).strict().parse(req.body)
+    await makeFixedWork()
+    let combined = 0
+    const plans = await FixedWork.find({ together: { $ne: true }, quantity: { $gt: 1 }, kind: { $in: ['graphic', 'story'] } }).lean()
+    for (const plan of plans) {
+      await FixedWork.updateOne({ _id: plan._id }, { $set: { together: true, dueDay } })
+      if (plan.active) combined += await combineTasks({ ...plan, together: true, dueDay }, req.user, todayIndia())
+    }
+    res.json({ plans: plans.length, combined })
   })
   app.delete('/api/fixed-work/:id', async (req, res) => {
     const result = await FixedWork.deleteOne({ _id: id.parse(req.params.id) })

@@ -61,6 +61,14 @@ A role with the **Camera** type of work opens only My shoots, Drop box and My pa
 - Camera people make named folders and drop raw files. **Create task** turns a folder into a task, and its editor can download the files. **Duplicate** gives the same work to someone else.
 - **Shoots > Camera payments > Paid per shoot** makes a camera person a vendor. Their payment is entered when the shoot is marked done. **Withdraw** creates a purchase order up to the balance. After approval by a manager and an admin it becomes a vendor bill, and the balance follows the payments that Accounts records.
 
+## Monthly creatives, bulk upload and transfers
+
+- **Combined tasks**: fixed monthly work can be one task for the whole month, such as 12 creatives, instead of 12 tasks. It shows how many files were sent, goes to review when all are there, and completes when all are approved. Reports still count every creative. **Work board > Fixed monthly > Combine them** changes existing creatives and stories. Tasks that someone started are left alone.
+- **Bulk upload**: in the task, the Drop box and the content box. Drop a ZIP or many files. Every folder in a ZIP becomes a set. Files can be rearranged into single posts, sets of any size, or sets made by hand, and linked to a combined task, one task for each post, or a project. The ZIP is opened in the browser, up to 200 files and 4 GB.
+- **Approve several**: managers and admins can look through all waiting posts and approve them together.
+- **Transfers**: anyone can ask to pass their own task, project stage or substage to someone else, with a reason. A manager or an admin approves or declines. It does not move before that. Managers and admins can transfer their own work directly.
+- **Instagram video with a creative as its cover**: when a picture is posted on its own, **Add video** lists the client's videos. Instagram gets the video as a reel with the creative as the cover, and other platforms get the creative. The video has to be approved before the posting time.
+
 ## Client page
 
 **Clients** opens one page for each client, with everything about them:

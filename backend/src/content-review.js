@@ -3,7 +3,7 @@ import { isApproved, missingApproval } from '../../shared/work.js'
 import { management, must } from './access.js'
 import { CalendarItem } from './content-calendar-model.js'
 import { SocialPost } from './social-models.js'
-import { taskApproved, taskSentBack } from './tasks.js'
+import { countTaskFiles, taskApproved, taskSentBack } from './tasks.js'
 import { workSettings } from './work-settings.js'
 
 const reviewInput = z.discriminatedUnion('decision', [
@@ -15,6 +15,7 @@ export async function finishApproval(item, user) {
   if (item.source?.type !== 'task') return
   const open = await CalendarItem.exists({ 'source.type': 'task', 'source.id': item.source.id, $or: [{ ready: false }, { 'review.state': { $in: ['waiting', 'rejected'] } }] })
   if (!open) await taskApproved(item.source.id, user)
+  else await countTaskFiles(item.source.id)
 }
 export async function reviewContent(user, itemId, body) {
   must(management(user), 403, 'Only a manager or an admin can approve posts.')

@@ -4,6 +4,7 @@ import { contentKinds, contentPlatforms, isScriptWriter, isSocialManager, itemCl
 import { isDriveLink } from '../../shared/drive-links.js'
 import { management } from '../../shared/workspace.js'
 import { ContentCalendarGrid, contentState } from './ContentCalendarGrid.jsx'
+import { BulkUpload } from './BulkUpload.jsx'
 import { BoxEditDialog, ContentBox, DropBox, DropDialog, kindLabels, ScheduleDialog } from './ContentBox.jsx'
 import { ReviewPanel } from './ReviewPanel.jsx'
 import { PostStatus } from './PostStatus.jsx'
@@ -450,9 +451,10 @@ export function ContentCalendar({ user, team, data: workspace }) {
     </section>
     {data && <ContentBox team={team} setInBox={setInBox} items={box} names={names} client={boxClient} setClient={setBoxClient} canAdd={canPlan} canArrange={canArrange}
       dragging={dragging} startDrag={startDrag} endDrag={endDrag} returnItem={item => { setDragging(null); void place(item, { date: null }) }}
-      addFiles={files => { setNotice(''); setDialog({ mode: 'drop', files }) }} onSelect={item => setDialog({ id: item.id })} onSchedule={item => setDialog({ id: item.id, mode: 'schedule' })} />}
+      addBulk={() => { setNotice(''); setDialog({ mode: 'bulk' }) }} addFiles={files => { setNotice(''); setDialog({ mode: 'drop', files }) }} onSelect={item => setDialog({ id: item.id })} onSchedule={item => setDialog({ id: item.id, mode: 'schedule' })} />}
     </div>
-    {dialog?.mode === 'drop' && <DropDialog initialFiles={dialog.files} client={boxClient} clients={clients} settings={settings} close={() => setDialog(null)}
+    {dialog?.mode === 'bulk' && <BulkUpload user={user} client={boxClient} clients={clients} settings={settings} close={() => setDialog(null)} saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Sent for approval.' : count + ' posts sent for approval.'); await refresh() }} />}
+    {dialog?.mode === 'drop' && <DropDialog user={user} initialFiles={dialog.files} client={boxClient} clients={clients} settings={settings} close={() => setDialog(null)}
       saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Sent for approval. It is in the content box.' : count + ' posts sent for approval. They are in the content box.'); await refresh() }} />}
     {dialog?.mode === 'schedule' && selected && publishable && <PublishDialog key={selected.id} item={selected} date={dialog.date} connections={data?.connections?.[itemClients(selected)[0]]} clientName={names[itemClients(selected)[0]]} canManage={manage} save={savePosts} close={() => setDialog(null)} />}
     {dialog?.mode === 'schedule' && selected && !publishable && <ScheduleDialog item={selected} date={dialog.date} names={names} save={saveSchedule} close={() => setDialog(null)} />}

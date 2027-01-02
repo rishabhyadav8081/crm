@@ -1,3 +1,5 @@
+import { onlyCamera } from '../../shared/work.js'
+import { TransferWork } from './Transfers.jsx'
 import { ProjectTasks } from './ProjectTasks.jsx'
 import { management, accountsAccess } from '../../shared/workspace.js'
 import { useSelectDelete } from './SelectDelete.jsx'
@@ -282,7 +284,7 @@ export function RecordsView({ section, vendorId, expenseMonth, setExpenseMonth, 
     </section>
   </>
 }
-export function RecordDetail({ section, record, data, team, user, close, edit, change, viewBills, addBill }) {
+export function RecordDetail({ section, record, data, team, user, close, edit, change, viewBills, addBill, reload }) {
   const [social, setSocial] = useState(false)
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
@@ -398,6 +400,7 @@ export function RecordDetail({ section, record, data, team, user, close, edit, c
         {assignment.voiceKey && voiceMessage(assignment)}
         <DriveFiles files={assignment.attachments} />
       </div>}
+      {(isOwner || myContribution) && !onlyCamera(user) && <div className="project-transfer"><TransferWork key={record.step + (myContribution ? substageKey(myContribution) : '')} type="project" id={record._id} part={myContribution ? substageKey(myContribution) : ''} title={record.title} user={user} moved={async () => { await reload?.() }} /></div>}
     </section>}
     {actions.length > 0 && <HandoffForm user={user} contributor={Boolean(myContribution)} project={record} key={record.step + ':' + record.status + ':' + (myContribution ? substageKey(myContribution) : 'handoff')} label={myContribution?.title || record.status} actions={actions} onSubmit={advance} busy={working} />}
     {error && <p className="error" role="alert">{error}</p>}

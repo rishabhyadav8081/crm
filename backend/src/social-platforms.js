@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto'
 import { isVideo } from '../../shared/social.js'
-import { fileSize, jpeg, publicFile, publicThumbnail, readFile, videoType } from './social-files.js'
+import { fileSize, jpeg, publicFile, publicThumbnail, publicVideo, readFile, videoType } from './social-files.js'
 
 const graphVersion = process.env.META_API_VERSION || 'v25.0'
 const graph = 'https://graph.facebook.com/' + graphVersion + '/'
@@ -138,7 +138,7 @@ async function instagram({ post, files, account, token, app, progress, save, sen
   const call = (path, values) => request(graph + path, form({ ...values, access_token: token, appsecret_proof: proof }))
   const read = (path, fields) => request(graph + path + '?' + new URLSearchParams({ fields, access_token: token, appsecret_proof: proof }))
   const story = post.type === 'story'
-  const source = (file, position) => isVideo(file) ? { video_url: publicFile(post, post.files[position], { video: true }) } : { image_url: publicFile(post, post.files[position], { feed: !story }) }
+  const source = (file, position) => post.video ? { video_url: publicVideo(post) } : isVideo(file) ? { video_url: publicFile(post, post.files[position], { video: true }) } : { image_url: publicFile(post, post.files[position], { feed: !story }) }
   // Finished containers can be published. One that is still processing is checked again shortly.
   const ready = async id => {
     const { data } = await read(id, 'status_code,status')
@@ -148,7 +148,7 @@ async function instagram({ post, files, account, token, app, progress, save, sen
   if (!progress.container) {
     if (files.length === 1) {
       const video = isVideo(files[0])
-      const { data } = await call(account.externalId + '/media', { ...source(files[0], 0), ...(story ? { media_type: 'STORIES' } : { caption: post.text, ...(video ? { media_type: 'REELS', share_to_feed: true, ...(thumbnail ? { cover_url: publicThumbnail(post) } : {}) } : {}) }) })
+      const { data } = await call(account.externalId + '/media', { ...source(files[0], 0), ...(story ? { media_type: 'STORIES' } : { caption: post.text, ...(video ? { media_type: 'REELS', share_to_feed: true, ...(thumbnail || post.video ? { cover_url: publicThumbnail(post) } : {}) } : {}) }) })
       await save({ container: data.id })
     } else {
       const children = progress.children || []

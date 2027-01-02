@@ -6,11 +6,11 @@ import { createCalendarDatabase } from './content-calendar-database.js'
 import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 import { mountContentCalendarRoutes } from './content-calendar-routes.js'
 import { Task, User, records } from './db.js'
-import { changePost, connectionsFor, followCalendar, postsFor, schedulePosts } from './social-posts.js'
+import { changePost, connectionsFor, followCalendar, postsFor, schedulePosts, videoUses } from './social-posts.js'
 import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUploadName } from './drive-uploads.js'
 import { downloadFile, showThumbnail, viewFile } from './drive-files.js'
 import { reviewContent } from './content-review.js'
-import { taskFilesSent } from './tasks.js'
+import { countTaskFiles, taskFilesSent } from './tasks.js'
 import { assignsWork } from '../../shared/work.js'
 
 const version = z.number().int().nonnegative()
@@ -42,7 +42,12 @@ export function mountContentCalendar(app) {
     const before = await CalendarItem.findById(itemId).lean()
     const result = await followed.ready(user, itemId, version, value)
     if (value === true && !before.ready) await sent(user, before)
+    else if (before.source?.type === 'task') await countTaskFiles(before.source.id)
     return result
+  }, remove: async (user, itemId, version) => {
+    const before = await CalendarItem.findById(z.string().regex(/^[a-f\d]{24}$/).parse(itemId)).select('source').lean()
+    await followed.remove(user, itemId, version)
+    if (before?.source?.type === 'task') await countTaskFiles(before.source.id)
   } }
   // Names are included because an assigned social manager may not have the project in their workspace.
   async function monthWithNames(user, month) {
@@ -58,8 +63,8 @@ export function mountContentCalendar(app) {
     if (user.role === 'client') {
       return { items: items.map(forClient), clients }
     }
-    const [posts, connections] = await Promise.all([postsFor(items.map(item => item.id)), connectionsFor([...new Set(all.flatMap(itemClients))])])
-    return { items: items.map(item => ({ ...item, posts: posts[item.id] || [] })), box, clients, projects, clientOptions, connections }
+    const [posts, connections, uses] = await Promise.all([postsFor(items.map(item => item.id)), connectionsFor([...new Set(all.flatMap(itemClients))]), videoUses(box.map(item => item.id))])
+    return { items: items.map(item => ({ ...item, posts: posts[item.id] || [] })), box: box.map(item => ({ ...item, usedIn: uses[item.id] || [] })), clients, projects, clientOptions, connections }
   }
   mountContentCalendarRoutes(app, { store, targets, readMonth: monthWithNames })
 

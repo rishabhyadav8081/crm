@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { assignsWork, isRunning, needsFiles, onlyCamera, runningTime, taskKinds, taskStatuses } from '../../shared/work.js'
+import { assignsWork, filesNeeded, isCombined, isRunning, needsFiles, onlyCamera, runningTime, taskKinds, taskStatuses } from '../../shared/work.js'
 import { Task, User, records } from './db.js'
 import { administrator, management, must } from './access.js'
+import { CalendarItem } from './content-calendar-model.js'
 import { MediaFolder } from './work-models.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/)
@@ -13,6 +14,8 @@ export const taskDetails = z.object({
   deadline: z.iso.date(), time: clock.default('18:00'),
   client: optionalId, project: optionalId,
   kind: z.enum(Object.keys(taskKinds)).default('other'), priority: z.boolean().default(false),
+  // How many creatives or videos this one task stands for.
+  quantity: z.number().int().min(1).max(100).optional(),
   // Work without a person waits in the Unassigned box.
   assignees: z.array(id).max(50).transform(values => [...new Set(values)])
 })
@@ -43,7 +46,7 @@ async function validateLinks({ client, project }) {
 }
 
 // ---- Time and status. These return the fields to change.
-const stopTimers = (task, only) => (task.timers || []).map(timer => timer.startedAt && (!only || timer.user === only)
+export const stopTimers = (task, only) => (task.timers || []).map(timer => timer.startedAt && (!only || timer.user === only)
   ? { user: timer.user, ms: (timer.ms || 0) + runningTime(timer), startedAt: null } : { user: timer.user, ms: timer.ms || 0, startedAt: timer.startedAt })
 function startTimer(task, user) {
   const timers = stopTimers(task, user).filter(timer => timer.user !== user)
@@ -73,11 +76,36 @@ async function changeStatus(taskId, status, entries, extra = {}) {
     if (saved.modifiedCount) return
   }
 }
-export const taskFilesSent = (taskId, user, text) => changeStatus(taskId, 'In review', [activity(user, 'Files', text)])
-export const taskApproved = (taskId, user) => changeStatus(taskId, 'Complete', [activity(user, 'Status', 'Complete')])
+// Files that were sent from a combined task. Only files that are ready count, so sent-back work has to be sent again.
+export async function countTaskFiles(taskId) {
+  const task = await Task.findById(taskId).lean()
+  if (!task || !isCombined(task)) return task
+  const items = await CalendarItem.find({ 'source.type': 'task', 'source.id': String(taskId), ready: true }).select('attachments review').lean()
+  const count = list => list.reduce((total, item) => total + item.attachments.length, 0)
+  const sent = count(items), approved = count(items.filter(item => !item.review || item.review.state === 'approved'))
+  const short = task.status === 'In review' && sent < filesNeeded(task)
+  await Task.updateOne({ _id: taskId }, { $set: { sent, approved, ...(short ? { status: 'In progress', submittedAt: null } : {}) } })
+  return { ...task, sent, approved, ...(short ? { status: 'In progress' } : {}) }
+}
+const note = (taskId, entry) => Task.updateOne({ _id: taskId }, { $push: { activity: entry }, $inc: { revision: 1 } })
+// A combined task goes to review once all of its files are there. Until then it stays in the person's line.
+export async function taskFilesSent(taskId, user, text) {
+  const task = await countTaskFiles(taskId)
+  if (!task) return
+  if (!isCombined(task) || task.sent >= filesNeeded(task)) return changeStatus(taskId, 'In review', [activity(user, 'Files', text)])
+  const again = await CalendarItem.exists({ 'source.type': 'task', 'source.id': String(taskId), 'review.state': 'rejected' })
+  await Task.updateOne({ _id: taskId }, { $set: { rework: Boolean(again), ...(task.status === 'Assigned' ? { status: 'In progress' } : {}) } })
+  await note(taskId, activity(user, 'Files', text))
+}
+export async function taskApproved(taskId, user) {
+  const task = await countTaskFiles(taskId)
+  if (!task || task.status === 'Complete' || (isCombined(task) && task.approved < filesNeeded(task))) return
+  await changeStatus(taskId, 'Complete', [activity(user, 'Status', 'Complete')])
+}
 export async function taskSentBack(taskId, user, title, comment) {
   await changeStatus(taskId, 'Assigned', [activity(user, 'Changes needed', title + ': ' + comment)], { rework: true })
   await Task.updateOne({ _id: taskId }, { $inc: { sentBack: 1 } })
+  await countTaskFiles(taskId)
 }
 
 export function mountTasks(app) {
@@ -103,8 +131,8 @@ export function mountTasks(app) {
     await validateAssignees(changes.assignees)
     const source = await Task.findById(id.parse(req.params.id)).lean()
     must(source, 404, 'Task not found.')
-    const { description, client, project, kind, priority, media } = source
-    res.status(201).json(await Task.create({ description, client, project, kind, priority, ...(media?.length ? { media } : {}), ...changes, owner: req.user.id, status: taskStatuses[0],
+    const { description, client, project, kind, priority, media, quantity, setOf } = source
+    res.status(201).json(await Task.create({ description, client, project, kind, priority, quantity, setOf, ...(media?.length ? { media } : {}), ...changes, owner: req.user.id, status: taskStatuses[0],
       activity: [activity(req.user, 'Assigned', 'Copied from “' + source.title + '”')] }))
   })
   app.delete('/api/tasks/:id/messages/:messageId', async (req, res) => {
@@ -181,6 +209,7 @@ export function mountTasks(app) {
     const saved = await Task.findOneAndUpdate(filter, { $set: fields, ...(entry ? { $push: { activity: entry } } : {}), $inc: { revision: 1 } }, { new: true })
     must(saved, 409, gone)
     if (isRunning(saved, req.user.id) && !isRunning(task, req.user.id)) await pauseOthers(req.user.id, saved._id)
+    if (change.action === 'edit' && isCombined(saved)) { await countTaskFiles(saved._id); return res.json(await Task.findById(saved._id).lean()) }
     res.json(saved)
   })
 }

@@ -7,6 +7,7 @@ import { api, Auth, Avatar, Brand, RecordForm } from './ui.jsx'
 import { ProjectMonitor } from './ProjectMonitor.jsx'
 import { ActiveWork } from './ActiveWork.jsx'
 import { Overview } from './Overview.jsx'
+import { TransferRequests } from './Transfers.jsx'
 import { RecordDetail, RecordsView } from './Records.jsx'
 import { Team } from './Team.jsx'
 import { MyExpenses } from './MyExpenses.jsx'
@@ -74,8 +75,8 @@ function Workspace({ user, onLogout, onProfile }) {
   const [counts, setCounts] = useState({ approvals: 0, payouts: 0, sentBack: 0 })
   const refreshCounts = useCallback(async () => { if (!onlyCamera(user)) setCounts(await api('/work/counts').catch(() => ({ approvals: 0, payouts: 0, sentBack: 0 }))) }, [user])
   useEffect(() => { void refreshCounts(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void refreshCounts() }, 60_000); return () => clearInterval(timer) }, [refreshCounts])
-  const badges = { alerts: unreadAlertsOf(alerts, user), tasks: requests.length, dropbox: counts.approvals || counts.sentBack, shoots: counts.payouts }
-  const badgeNames = { alerts: 'unacknowledged alerts', tasks: 'client tasks waiting for approval', dropbox: counts.approvals ? 'posts waiting for your approval' : 'posts sent back to you', shoots: 'payment requests waiting for your approval' }
+  const badges = { alerts: unreadAlertsOf(alerts, user), tasks: requests.length + (counts.transfers || 0), dropbox: counts.approvals || counts.sentBack, shoots: counts.payouts }
+  const badgeNames = { alerts: 'unacknowledged alerts', tasks: 'requests waiting for approval', dropbox: counts.approvals ? 'posts waiting for your approval' : 'posts sent back to you', shoots: 'payment requests waiting for your approval' }
   const unreadAlerts = unreadAlertsOf(alerts, user)
   const groups = camera ? [['Camera', cameraMenu], ...(workspace?.projects.length ? [['Projects', [['active', ClipboardList], ['projects', FolderKanban]]]] : [])] : navigation.filter(([name]) => name === 'Accounts' ? accountsAccess(user) : name !== 'Administration' || managesPeople(user))
     .map(([name, items]) => [name, items.filter(([value]) => value !== 'my-expenses' || addsExpenses(user))])
@@ -189,7 +190,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'overview'
           ? <Overview data={workspace} team={team} user={user} go={go} open={open} add={add} unreadAlerts={unreadAlerts} />
           : selected === 'calendar' ? <ContentCalendar user={user} team={team} data={workspace} />
-          : selected === 'tasks' ? <Tasks requests={requests} refreshRequests={refreshRequests} user={user} team={team} taskId={routeId} go={go} />
+          : selected === 'tasks' ? <Tasks refreshCounts={refreshCounts} requests={requests} refreshRequests={refreshRequests} user={user} team={team} taskId={routeId} go={go} />
           : selected === 'projects' && routeId ? (() => {
             const back = () => go(project ? 'projects/' + project._id : 'projects')
             if (management(user) && (routeId === 'new' || (project && routeMode === 'edit'))) {
@@ -198,7 +199,7 @@ function Workspace({ user, onLogout, onProfile }) {
               return project && !project.workflow?.length ? <RecordForm section="projects" inline {...props} /> : <ProjectForm {...props} />
             }
             return project ? <RecordDetail key={project._id} section="projects" record={project} data={workspace} team={team}
-              user={user} close={() => go('projects')} edit={() => go('projects/' + project._id + '/edit')}
+              user={user} reload={load} close={() => go('projects')} edit={() => go('projects/' + project._id + '/edit')}
               change={values => persist(values, true, { section: 'projects', record: project })} />
               : <p role="status">Project unavailable. <button className="text-button" onClick={() => go('projects')}>Back to projects</button></p>
           })()
@@ -215,7 +216,7 @@ function Workspace({ user, onLogout, onProfile }) {
           : selected === 'team' ? <Team team={team} user={user} go={go} />
           : selected === 'people' ? <People user={user} tab={routeId} go={go} refreshTeam={refresh} />
             : selected === 'alerts' ? <Alerts alerts={alerts} alertsError={alertsError} user={user} team={team} refresh={refreshAlerts} focus={alertFocus} />
-            : <RecordsView key={page} section={selected} vendorId={selected === 'bills' ? routeId : undefined} expenseMonth={selected === 'expenses' ? routeId : undefined} setExpenseMonth={month => go('expenses/' + month)} data={workspace} team={team} user={user} add={add} open={open} refreshKey={refreshKey} reload={load} />
+            : <>{selected === 'projects' && management(user) && <TransferRequests type="project" go={go} changed={async () => { await Promise.all([load(), refreshCounts()]) }} />}<RecordsView key={page} section={selected} vendorId={selected === 'bills' ? routeId : undefined} expenseMonth={selected === 'expenses' ? routeId : undefined} setExpenseMonth={month => go('expenses/' + month)} data={workspace} team={team} user={user} add={add} open={open} refreshKey={refreshKey} reload={load} /></>
           : !error && <p role="status">Loading workspace…</p>}
         </ErrorBoundary>
       </main>

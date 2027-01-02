@@ -14,6 +14,7 @@ export function PostStatus({ posts, attachments, canAct, busy, act }) {
     <Badge status={postStates[post.state]} />
     {post.url && post.state === 'published' && <a className="text-button" href={post.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} />View post</a>}
     {post.error && post.state !== 'published' && <p className="sp-error">{post.error}{post.state === 'scheduled' || post.state === 'working' ? ' Trying again soon.' : ''}</p>}
+    {post.video && <p>Plays the video “{post.video.title || post.video.name}”. This creative is the cover.</p>}
     {post.note && <p>{post.note}</p>}
     {canAct && ['failed', 'check'].includes(post.state) && <div className="sp-actions"><button type="button" className="button secondary" disabled={busy} onClick={() => act(post.id, 'retry')}><RefreshCw size={15} />{post.state === 'check' ? 'It is not there, post again' : 'Post now'}</button>
       <button type="button" className="text-button" disabled={busy} onClick={() => act(post.id, 'posted')}>{post.state === 'check' ? 'It is there' : 'I posted it by hand'}</button></div>}

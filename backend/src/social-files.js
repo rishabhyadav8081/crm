@@ -45,10 +45,23 @@ export async function feedPicture(bytes, target) {
   return imageTool(back).composite([{ input: front, gravity: 'centre' }]).jpeg({ quality: 90 }).toBuffer()
 }
 
+// A creative that becomes the cover of a reel. Instagram shows the middle 3:4 of a cover in the profile grid, so the creative fills exactly
+// that part, cut the same way as the pictures next to it. A blurred copy fills the rest of the tall cover.
+export async function reelCover(bytes) {
+  const width = 1080, height = 1920, middle = 1440
+  if (await ratioOf(bytes) <= 0.6) return (await sharp(bytes)).resize({ width, height, fit: 'cover' }).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer()
+  const feed = await feedPicture(bytes)
+  const back = await imageTool(feed).resize({ width, height, fit: 'cover' }).blur(36).modulate({ brightness: 0.92 }).toBuffer()
+  const front = await imageTool(feed).resize({ width, height: middle, fit: 'cover' }).toBuffer()
+  return imageTool(back).composite([{ input: front, gravity: 'centre' }]).jpeg({ quality: 90 }).toBuffer()
+}
+
 const origin = () => (process.env.APP_ORIGIN || '').replace(/\/$/, '')
 // Instagram and Facebook collect files themselves, so they get a signed link that works for a few hours.
 export const publicFile = (post, index, { feed = false, video = false } = {}) => origin() + '/social-media/' + signMedia({ p: String(post._id), i: index, ...(feed ? { f: 1 } : {}) }) + (video ? '/video.mp4' : '/picture.jpg')
 export const publicThumbnail = post => origin() + '/social-media/' + signMedia({ p: String(post._id), t: 1 }) + '/cover.jpg'
+
+export const publicVideo = post => origin() + '/social-media/' + signMedia({ p: String(post._id), v: 1 }) + '/video.mp4'
 
 export function mountSocialFiles(app) {
   app.get('/social-media/:token/:name', async (req, res) => {
@@ -56,12 +69,16 @@ export function mountSocialFiles(app) {
     const post = value && await SocialPost.findById(value.p).lean()
     if (!post || post.state === 'published') return res.sendStatus(404)
     res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' })
+    if (value.t && post.video) {
+      const picture = (await CalendarItem.findById(post.item).lean())?.attachments[post.files[0]]
+      return picture?.fileId ? res.type('jpeg').send(await reelCover(await readFile(picture))) : res.sendStatus(404)
+    }
     if (value.t) {
       const image = await SocialImage.findById(post.thumbnail)
       return image ? res.type('jpeg').send(image.bytes) : res.sendStatus(404)
     }
-    const item = await CalendarItem.findById(post.item).lean()
-    const file = post.files.includes(value.i) && item?.attachments[value.i]
+    const item = await CalendarItem.findById(value.v ? post.video?.item : post.item).lean()
+    const file = value.v ? item?.attachments.find(entry => entry.fileId === post.video.fileId) : post.files.includes(value.i) && item?.attachments[value.i]
     if (!file?.fileId) return res.sendStatus(404)
     if (!isVideo(file)) {
       const bytes = await readFile(file)
