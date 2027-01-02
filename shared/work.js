@@ -24,6 +24,13 @@ export const needsFiles = task => Boolean(task.client) && fileKinds.includes(tas
 // One task can stand for a whole month of a client's work, such as 12 creatives. Its progress counts the files that were sent.
 export const isCombined = task => task.quantity > 1
 export const filesNeeded = task => (task.quantity || 1) * (task.setOf || 1)
+// Pictures suit creatives and stories, and videos suit reels and videos.
+export const suitsTask = (item, task) => item.kind === 'other' || (item.kind === 'video') === ['reel', 'video'].includes(task.kind)
+// Posts that go beyond what a task still needs. Each size is the number of files in a post, in order.
+export function extraPosts(sizes, needed) {
+  let total = 0
+  return sizes.map(size => { const extra = total >= needed; if (!extra) total += size; return extra })
+}
 // Only what was sent counts as done. Work beyond the plan is shown as extra.
 export function progressLabel(task) {
   const planned = task.quantity || 1, done = unitsDone(task), extra = Math.max(0, (task.sent || 0) - filesNeeded(task))

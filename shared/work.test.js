@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { progressLabel, filesNeeded, monthDue, unitsDone, inOrder, isApproved, isCameraWorker, missingApproval, onlyCamera, personReport, rankBetween, rankOf, runningTime, spreadDates, contentApproved } from './work.js'
+import { extraPosts, progressLabel, filesNeeded, monthDue, unitsDone, inOrder, isApproved, isCameraWorker, missingApproval, onlyCamera, personReport, rankBetween, rankOf, runningTime, spreadDates, contentApproved } from './work.js'
 
 const task = (id, changes = {}) => ({ _id: id, title: id, deadline: '2027-01-10', time: '18:00', assignees: ['e'], status: 'Assigned', ...changes })
 test('important work comes first, then the nearest deadline', () => {
@@ -50,4 +50,7 @@ test('a monthly deadline that has passed moves to the end of the month', () => {
 test('progress shows only what was sent, what is left and what is extra', () => {
   assert.equal(progressLabel({ quantity: 12, sent: 4, status: 'In progress' }), '4 of 12 done, 8 left'); assert.equal(progressLabel({ quantity: 12, sent: 27, status: 'In progress' }), '12 of 12 done, 15 extra')
   assert.equal(progressLabel({ quantity: 4, setOf: 3, sent: 7, status: 'In progress' }), '2 of 4 done, 2 left')
+})
+test('posts beyond what a task needs are extra, and a set is never cut', () => {
+  assert.deepEqual(extraPosts([3, 3, 1, 1], 4), [false, false, true, true]); assert.deepEqual(extraPosts([1, 1, 1], 2), [false, false, true]); assert.deepEqual(extraPosts([1], 0), [true])
 })

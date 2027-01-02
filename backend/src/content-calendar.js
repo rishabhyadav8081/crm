@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { itemClients } from '../../shared/content-calendar.js'
 import { isDriveLink } from '../../shared/drive-links.js'
-import { must } from './access.js'
+import { management, must } from './access.js'
 import { createCalendarDatabase } from './content-calendar-database.js'
 import { CalendarItem, MonthlyTarget } from './content-calendar-model.js'
 import { mountContentCalendarRoutes } from './content-calendar-routes.js'
@@ -11,7 +11,7 @@ import { beginDriveUpload, continueDriveUpload, driveChunk, driveFile, driveUplo
 import { downloadFile, showThumbnail, viewFile } from './drive-files.js'
 import { reviewContent } from './content-review.js'
 import { countTaskFiles, taskFilesSent } from './tasks.js'
-import { assignsWork } from '../../shared/work.js'
+import { assignsWork, isOpen, newReview, suitsTask } from '../../shared/work.js'
 
 const version = z.number().int().nonnegative()
 const claimInput = z.object({ version, claimed: z.boolean() }).strict()
@@ -26,7 +26,7 @@ const forClient = ({ id, title, date, kind, ready, isSet, description, attachmen
   destinations: destinations.map(({ clientId, platform, status, postedAt }) => ({ clientId, platform, status, postedAt })) })
 
 export function mountContentCalendar(app) {
-  const { store: calendar, targets, readMonth, readBox, readSource, readGallery, readDropped } = createCalendarDatabase({
+  const { store: calendar, targets, readMonth, readBox, readSource, readGallery, readDropped, readSaved } = createCalendarDatabase({
     Item: CalendarItem, Task, Target: MonthlyTarget, User, Project: records.projects, Client: records.clients
   })
   // Scheduled posts follow every change that is made in the calendar.
@@ -74,7 +74,7 @@ export function mountContentCalendar(app) {
 
   // The drop box: what each person made, with its approval.
   app.get('/api/drop-box', async (req, res) => {
-    const query = z.object({ person: z.string().regex(/^[a-f\d]{24}$/).optional(), state: z.enum(['waiting', 'rejected', 'approved', 'all']).default('all') }).parse(req.query)
+    const query = z.object({ person: z.string().regex(/^[a-f\d]{24}$/).optional(), state: z.enum(['waiting', 'saved', 'rejected', 'approved', 'all']).default('all') }).parse(req.query)
     const items = await readDropped(req.user, query)
     const [names, people] = await Promise.all([records.clients.find().select('title').sort({ title: 1 }).lean(),
       User.find(assignsWork(req.user) ? { role: { $in: ['staff', 'manager', 'admin'] }, deletedAt: null } : { _id: req.user.id }).select('name').sort({ name: 1 }).lean()])
@@ -90,9 +90,32 @@ export function mountContentCalendar(app) {
   // Everything that was sent from one task, with the client list needed to send more.
   app.get('/api/content-calendar/source/task/:id', async (req, res) => {
     const taskId = z.string().regex(/^[a-f\d]{24}$/).parse(req.params.id)
-    const [items, clients] = await Promise.all([readSource(req.user, 'task', taskId),
+    const [task, items, clients] = await Promise.all([Task.findById(taskId).select('client kind status assignees').lean(), readSource(req.user, 'task', taskId),
       ['admin', 'manager', 'staff'].includes(req.user.role) ? records.clients.find().select('title').sort({ title: 1 }).lean() : []])
-    res.json({ items, clients })
+    const mine = task?.client && isOpen(task) && (management(req.user) || task.assignees.includes(req.user.id))
+    res.json({ items, clients, saved: mine ? (await readSaved(req.user, task.client)).filter(item => suitsTask(item, task)) : [] })
+  })
+  // How much extra work each person has waiting, for the hints in their line.
+  app.get('/api/saved-work', async (req, res) => {
+    const items = (await readSaved(req.user)).filter(item => item.createdBy === req.user.id)
+    res.json(items.map(item => ({ client: item.clientId, kind: item.kind, files: item.attachments.length })))
+  })
+  // Uses extra work for a task. It counts there and goes for approval like any other upload.
+  app.put('/api/content-calendar/source/task/:id/saved', async (req, res) => {
+    const taskId = z.string().regex(/^[a-f\d]{24}$/).parse(req.params.id)
+    const { items } = z.object({ items: z.array(z.string().regex(/^[a-f\d]{24}$/)).min(1, 'Select at least one file.').max(200) }).strict().parse(req.body)
+    const task = await Task.findById(taskId).lean()
+    must(task?.client && (management(req.user) || task.assignees.includes(req.user.id)), 403, 'This task is not with you.')
+    must(isOpen(task), 409, 'This task is already handed in.')
+    let used = 0
+    for (const itemId of new Set(items)) {
+      const result = await CalendarItem.updateOne({ _id: itemId, saved: true, ready: false, clientId: task.client, ...(management(req.user) ? {} : { createdBy: req.user.id }) },
+        { $set: { ready: true, review: newReview(), source: { type: 'task', id: taskId, title: task.title } }, $unset: { saved: 1 }, $inc: { __v: 1 } })
+      used += result.modifiedCount
+    }
+    must(used, 409, 'This work was already used. Refresh the page.')
+    await taskFilesSent(taskId, req.user, used + (used === 1 ? ' saved post was' : ' saved posts were') + ' sent for approval.')
+    res.json({ used })
   })
 
   const path = '/api/content-calendar/:id'
@@ -130,6 +153,13 @@ export function mountContentCalendar(app) {
   app.put(path + '/claim', async (req, res) => {
     const { version, claimed } = claimInput.parse(req.body)
     res.json(await store.claim(req.user, req.params.id, version, claimed))
+  })
+  // Keeps finished extra work for a later task, without asking for approval.
+  app.put(path + '/box-save', async (req, res) => {
+    const item = await store.checkUpload(req.user, req.params.id)
+    must(!item.date && !item.source && !item.projectId && item.attachments.length, 409, 'This cannot be saved for later.')
+    await CalendarItem.updateOne({ _id: item._id, ready: false }, { $set: { saved: true }, $inc: { __v: 1 } })
+    res.json({ saved: true })
   })
   app.put(path + '/box-ready', async (req, res) => {
     const { finished, ...receipt } = await store.finishBoxUpload(req.user, req.params.id)

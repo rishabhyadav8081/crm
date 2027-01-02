@@ -68,10 +68,10 @@ export function useUploads(settings, saved) {
           job.session = undefined
           job.uploaded++
         }
-        await api(calendarPath + '/' + job.id + '/box-ready', 'PUT')
+        await api(calendarPath + '/' + job.id + (job.later ? '/box-save' : '/box-ready'), 'PUT')
         job.complete = true
       }
-      await saved(jobs.current.length)
+      await saved(jobs.current.filter(job => !job.later).length, jobs.current.filter(job => job.later).length)
     } catch (problem) {
       if (abort.signal.aborted) return
       const current = jobs.current.find(job => !job.complete)
@@ -85,12 +85,14 @@ export function useUploads(settings, saved) {
     if (!jobs.current) return close()
     const empty = jobs.current.filter(job => job.id && !job.complete && !job.uploaded)
     for (const job of empty) await api(calendarPath + '/' + job.id, 'DELETE', { version: 0 }).catch(() => {})
-    const sent = jobs.current.filter(job => job.complete).length
-    return saved(sent)
+    const sent = jobs.current.filter(job => job.complete && !job.later).length, kept = jobs.current.filter(job => job.complete && job.later).length
+    return saved(sent, kept)
   }
   const start = list => { jobs.current = list; void retry() }
   return { jobs, progress, error, setError, working: Boolean(progress?.active), start, retry, leave }
 }
+// What to tell people after an upload.
+export const sentNotice = (sent, kept = 0) => [sent && (sent === 1 ? 'Sent for approval.' : sent + ' posts sent for approval.'), kept && (kept === 1 ? '1 extra post is saved for a later task.' : kept + ' extra posts are saved for a later task.')].filter(Boolean).join(' ')
 export function UploadProgress({ progress, error, retry }) {
   return <div className="detail-body cc-detail">
     <div className="cc-upload" role="status"><strong>{progress.name}</strong>

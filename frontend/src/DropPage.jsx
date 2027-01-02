@@ -5,7 +5,7 @@ import { approvalModes, assignsWork, isOpen } from '../../shared/work.js'
 import { management } from '../../shared/workspace.js'
 import { CameraFiles } from './CameraFiles.jsx'
 import { BulkUpload } from './BulkUpload.jsx'
-import { DropDialog } from './ContentBox.jsx'
+import { DropDialog, sentNotice } from './ContentBox.jsx'
 import { ContentDetail } from './ContentCalendar.jsx'
 import { contentState } from './ContentCalendarGrid.jsx'
 import { MediaCollage, MediaThumb } from './ContentMedia.jsx'
@@ -16,7 +16,7 @@ import './content-calendar.css'
 import './people.css'
 import './work.css'
 
-const states = [['waiting', 'Waiting for approval'], ['rejected', 'Sent back'], ['approved', 'Approved'], ['all', 'All']]
+const states = [['waiting', 'Waiting for approval'], ['rejected', 'Sent back'], ['saved', 'Saved for later'], ['approved', 'Approved'], ['all', 'All']]
 export function ApprovalSetting({ field, label }) {
   const [settings, setSettings] = useState(null)
   const [error, setError] = useState('')
@@ -122,7 +122,7 @@ export function DropPage({ user, team, route, go, refreshCounts }) {
     </>}
     {dialog?.mode === 'approve' && <ApproveMany items={approvable} names={names} close={() => setDialog(null)} done={async message => { setDialog(null); setNotice(message); await refresh() }} />}
     {dialog?.mode === 'bulk' && <BulkUpload user={user} clients={options.clients} settings={settings} client={client} close={() => setDialog(null)}
-      saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Sent for approval.' : count + ' posts sent for approval.'); await refresh() }} />}
+      saved={async (count, kept) => { setDialog(null); setNotice(sentNotice(count, kept)); await refresh() }} />}
     {dialog?.mode === 'drop' && <DropDialog user={user} clients={options.clients} options={options} settings={settings} client={client} close={() => setDialog(null)}
       saved={async count => { setDialog(null); if (count) setNotice(count === 1 ? 'Sent for approval.' : count + ' posts sent for approval.'); await refresh() }} />}
     {selected && <ContentDetail key={selected.id} item={selected} settings={settings} project={selected.source?.title} names={names} team={(data?.people || []).map(entry => ({ ...entry, active: true }))} socialManagers={team.filter(entry => isSocialManager(entry))} user={user} manage={reviews}
