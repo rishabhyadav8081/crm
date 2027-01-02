@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { itemClients, updatePostingStatus } from '../../shared/content-calendar.js'
-import { autoPlatforms, fitsPlatform, postProblem, postTime, providerOf } from '../../shared/social.js'
+import { autoPlatforms, fitsPlatform, isVideo, postProblem, postTime, providerOf } from '../../shared/social.js'
 import { must } from './access.js'
 import { CalendarItem } from './content-calendar-model.js'
+import { previewType } from '../../shared/content-calendar.js'
 import { contentApproved } from '../../shared/work.js'
 import { canPlanPosting } from './content-calendar-policy.js'
 import { records } from './db.js'
@@ -17,6 +18,7 @@ export const publishInput = z.object({
   version: z.number().int().nonnegative(), date: z.iso.date(), now: z.boolean().default(false),
   platforms: z.array(z.string().trim().min(1).max(80)).min(1, 'Choose at least one platform.').max(20), auto: z.array(z.enum(autoPlatforms)).default([]),
   posts: z.array(z.object({ files: z.array(z.number().int().min(0).max(49)).min(1).max(50), title: words(160), text: words(5000), time, thumbnail: id.or(z.literal('')).default(''),
+    video: z.object({ item: id, index: z.number().int().min(0).max(49), fileId: z.string().max(200) }).strict().nullable().default(null),
     texts: z.partialRecord(z.enum(autoPlatforms), words(5000)).default({}) })).min(1).max(50),
   options: z.object({ instagram: z.enum(['post', 'story']).default('post'), privacy: z.enum(['public', 'unlisted', 'private']).default('public'), madeForKids: z.boolean().default(false) }).prefault({})
 }).strict()
@@ -43,7 +45,29 @@ export async function connectionsFor(clients) {
   }))]))
 }
 const summary = post => ({ id: String(post._id), platform: post.platform, files: post.files, title: post.title, text: post.text, ownText: post.ownText, type: post.type, privacy: post.privacy, madeForKids: post.madeForKids,
-  thumbnail: post.thumbnail || '', time: post.time, at: post.at, state: post.state, error: post.error || '', note: post.note || '', url: post.url || '' })
+  thumbnail: post.thumbnail || '', video: post.video ? { item: post.video.item, index: post.video.index, fileId: post.video.fileId, name: post.video.name, title: post.video.title } : undefined, time: post.time, at: post.at, state: post.state, error: post.error || '', note: post.note || '', url: post.url || '' })
+// Videos that go out behind a creative, so the box and the picker can show where each one is used.
+export async function videoUses(items) {
+  const posts = await SocialPost.find({ 'video.item': { $in: items } }).select('video item at state').sort({ at: 1 }).lean()
+  const titles = new Map((await CalendarItem.find({ _id: { $in: posts.map(post => post.item) } }).select('title').lean()).map(item => [String(item._id), item.title]))
+  const uses = {}
+  for (const post of posts) (uses[post.video.item] ||= []).push({ item: post.item, fileId: post.video.fileId, title: titles.get(post.item) || 'Deleted content', at: post.at, posted: post.state === 'published' })
+  return uses
+}
+// The video someone chose for a creative. It has to be a finished video of the same client.
+async function chosenVideo({ item, index, fileId }, client) {
+  const source = await CalendarItem.findById(item).lean(), file = source?.attachments[index]
+  must(file?.fileId && file.fileId === fileId && isVideo(file) && source.ready && source.review?.state !== 'rejected' && itemClients(source).join() === client, 422, 'Choose the video again. It is no longer available.')
+  return { item, index, fileId, name: file.name, title: source.title }
+}
+// All finished videos of one client, for people who schedule posts.
+export async function clientVideos(client) {
+  const items = await CalendarItem.find({ ready: true, 'review.state': { $ne: 'rejected' }, $or: [{ clientId: client }, { 'destinations.clientId': client }], 'attachments.name': /\.(mp4|m4v|mov|webm)$/i }).sort({ createdAt: -1 }).limit(200).lean()
+  const own = items.filter(item => itemClients(item).join() === client)
+  const uses = await videoUses(own.map(item => String(item._id)))
+  return own.flatMap(item => item.attachments.flatMap((file, index) => file.fileId && previewType(file.name) === 'video' ? [{ item: String(item._id), index, fileId: file.fileId, name: file.name, title: item.title, approved: contentApproved(item), addedAt: item.createdAt,
+    planned: item.date || '', posted: item.destinations.some(value => value.platform === 'Instagram' && value.status === 'posted'), used: (uses[String(item._id)] || []).filter(use => use.fileId === file.fileId) }] : []))
+}
 export async function postsFor(items) {
   const found = {}
   for (const post of await SocialPost.find({ item: { $in: items } }).select('-progress').sort({ order: 1 }).lean()) (found[post.item] ||= []).push(summary(post))
@@ -72,6 +96,12 @@ export async function schedulePosts(user, itemId, body, store) {
   const connections = (await connectionsFor(clients))[clients[0]] || {}
   const now = new Date()
   const created = []
+  const videos = new Map()
+  if (data.auto.includes('Instagram')) for (const post of data.posts) if (post.video) {
+    must(data.options.instagram !== 'story', 422, 'A story has no cover. Choose Post or reel, or remove the video.')
+    must(post.files.length === 1 && previewType(item.attachments[post.files[0]].name) === 'image', 422, 'Only one picture can be the cover of a video. Choose separate posts.')
+    videos.set(post, await chosenVideo(post.video, clients[0]))
+  }
   for (const platform of data.auto) {
     must(connections[platform]?.connected, 422, platform + ' is not connected for this client.')
     if (item.destinations.some(value => value.platform === platform && value.status === 'posted')) continue
@@ -83,11 +113,12 @@ export async function schedulePosts(user, itemId, body, store) {
       if (!fitting.includes(post) || out.includes(post.files.join())) continue
       const own = post.texts[platform], text = own ?? post.text
       const type = platform === 'Instagram' ? data.options.instagram : 'post'
-      const problem = postProblem(platform, { files: post.files.map(index => ({ name: item.attachments[index].name, link: !item.attachments[index].fileId })), title: post.title, text, type })
+      const video = platform === 'Instagram' ? videos.get(post) : undefined
+      const problem = postProblem(platform, { files: [...post.files.map(index => ({ name: item.attachments[index].name, link: !item.attachments[index].fileId })).filter(file => !video || file.link), ...(video ? [{ name: video.name }] : [])], title: post.title, text, type })
       must(!problem, 422, (data.posts.length > 1 ? 'Post ' + (order + 1) + ': ' : '') + problem)
       const at = data.now ? now : postTime(data.date, post.time)
       must(data.now || at > now, 422, 'The time ' + post.time + ' has already passed. Choose a later time, or select Post now.')
-      created.push({ item: itemId, client: clients[0], platform, files: post.files, order, title: post.title, text, ownText: own !== undefined, type, thumbnail: post.thumbnail, date: data.date, time: post.time, at, runAt: at, createdBy: user.id,
+      created.push({ item: itemId, client: clients[0], platform, files: post.files, order, title: post.title, text, ownText: own !== undefined, type, thumbnail: video ? '' : post.thumbnail, ...(video ? { video } : {}), date: data.date, time: post.time, at, runAt: at, createdBy: user.id,
         ...(platform === 'YouTube' ? { privacy: data.options.privacy, madeForKids: data.options.madeForKids } : {}) })
     }
   }
@@ -152,7 +183,13 @@ async function publish(post) {
   const target = item?.ready && item.date === post.date && item.destinations.find(value => value.platform === post.platform && value.clientId === post.client)
   if (!target || target.status === 'posted') throw new SocialError('This content changed in the calendar. Schedule it again.')
   if (!contentApproved(item)) throw new SocialError('This was not approved in time, so it was not posted. After approval, try again or choose a new time.')
-  const files = post.files.map(index => item.attachments[index])
+  let files = post.files.map(index => item.attachments[index])
+  if (post.video) {
+    const source = await CalendarItem.findById(post.video.item).lean(), video = source?.attachments.find(file => file.fileId === post.video.fileId)
+    if (!video || !source.ready) throw new SocialError('The video for this post was removed. Choose the video again.')
+    if (!contentApproved(source)) throw new SocialError('The video was not approved in time, so this was not posted. After approval, try again or choose a new time.')
+    files = [video]
+  }
   const chosen = (await ClientSocial.findOne({ client: post.client }).lean())?.profiles?.[post.platform]?.account
   const account = chosen && await SocialAccount.findById(chosen).lean()
   if (!account) throw new SocialError(post.platform + ' is not connected for this client. Connect it in the client’s social profiles.')

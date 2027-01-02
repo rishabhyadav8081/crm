@@ -87,7 +87,10 @@ export const projectStepState = project => project.status === 'Complete'
 
 export function currentHandoff(project) {
   const latest = project.history?.findLast(entry => entry.fromStep)
-  return latest?.recipient === projectOwner(project) && latest?.status === project.status ? latest : undefined
+  const owner = projectOwner(project)
+  // Someone who took the work over sees the same message and files.
+  const moved = latest && project.history.findLast(entry => entry.transferred && entry.recipient === owner && new Date(entry.at) >= new Date(latest.at))
+  return (latest?.recipient === owner || moved) && latest?.status === project.status ? latest : undefined
 }
 
 export const substageKey = person => person.substageId || person.assignee

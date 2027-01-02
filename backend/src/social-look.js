@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { isSocialManager } from '../../shared/content-calendar.js'
 import { management, must } from './access.js'
 import { CalendarItem } from './content-calendar-model.js'
-import { appFor } from './social-posts.js'
+import { appFor, clientVideos } from './social-posts.js'
 import { ClientSocial, SocialAccount, SocialPost } from './social-models.js'
 import { instagramLook, SocialError } from './social-platforms.js'
 import { unseal } from './social-secrets.js'
@@ -47,7 +47,7 @@ export function mountSocialLook(app) {
     const client = id.parse(req.params.client), account = await accountOf(client, 'Instagram')
     const posts = await SocialPost.find({ client, platform: 'Instagram', type: { $ne: 'story' }, state: { $in: ['scheduled', 'working'] } }).sort({ at: 1 }).limit(60).lean()
     const items = new Map((await CalendarItem.find({ _id: { $in: posts.map(post => post.item) } }).select('attachments title').lean()).map(item => [String(item._id), item]))
-    const planned = posts.flatMap(post => { const file = items.get(post.item)?.attachments?.[post.files[0]]; return file ? [{ id: String(post._id), item: post.item, title: items.get(post.item).title, index: post.files[0], name: file.name, several: post.files.length > 1, thumbnail: post.thumbnail || '', at: post.at }] : [] })
+    const planned = posts.flatMap(post => { const file = items.get(post.item)?.attachments?.[post.files[0]]; return file ? [{ id: String(post._id), item: post.item, title: items.get(post.item).title, index: post.files[0], name: file.name, several: post.files.length > 1, thumbnail: post.thumbnail || '', reel: Boolean(post.video), at: post.at }] : [] })
     if (!account) return res.json({ connected: false, planned, media: [] })
     try {
       const { media, picture, ...profile } = await lookOf(account)
@@ -57,6 +57,7 @@ export function mountSocialLook(app) {
       res.json({ connected: true, planned, media: [], problem: 'The posts that are already on Instagram could not be loaded: ' + error.message })
     }
   })
+  app.get('/api/social/videos/:client', async (req, res) => { allow(req); res.json(await clientVideos(id.parse(req.params.client))) })
   app.get('/api/social/grid/:client/:media', async (req, res) => {
     allow(req)
     const account = await accountOf(id.parse(req.params.client), 'Instagram')

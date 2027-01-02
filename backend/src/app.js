@@ -18,6 +18,7 @@ import { mountWorkspace } from './workspace.js'
 import { mountDriveUploads } from './drive-uploads.js'
 import { mountTasks } from './tasks.js'
 import { mountWork } from './work.js'
+import { mountTransfers } from './transfers.js'
 import { mountPayouts } from './payouts.js'
 import { mountShoots } from './shoots.js'
 import { mountMedia } from './media.js'
@@ -73,6 +74,7 @@ mountWorkspace(app)
 mountDriveUploads(app)
 mountTasks(app)
 mountWork(app)
+mountTransfers(app)
 mountPayouts(app)
 mountShoots(app)
 mountMedia(app)

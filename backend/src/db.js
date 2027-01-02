@@ -45,7 +45,7 @@ for (const [section, { fields }] of Object.entries(sections)) {
       workflow: { type: [workflowStep], default: undefined }, step: Number, stepStartedAt: Date,
       voiceMessages: { type: [voiceMessage], select: false, default: undefined }
     } : {}),
-    history: [{ _id: false, status: String, action: String, note: String, contributionStep: Number, contributionId: String, fromStep: String, recipient: String, voiceKey: String, attachments: { type: [{ _id: false, name: String, url: String }], default: undefined }, actor: String, actorId: String, at: Date }]
+    history: [{ _id: false, status: String, action: String, note: String, contributionStep: Number, contributionId: String, fromStep: String, recipient: String, transferred: Boolean, voiceKey: String, attachments: { type: [{ _id: false, name: String, url: String }], default: undefined }, actor: String, actorId: String, at: Date }]
   }, timestamps)
   schema.index({ createdAt: -1 })
   if (section === 'vendors') schema.index({ user: 1 }, { unique: true, partialFilterExpression: { user: { $type: 'string' } } })
@@ -64,6 +64,8 @@ const taskSchema = new Schema({
   rework: Boolean, sentBack: Number, submittedAt: Date, completedAt: Date,
   timers: { type: [{ _id: false, user: String, ms: Number, startedAt: Date }], default: undefined },
   fixedKey: String,
+  // A combined task: how many creatives or sets it stands for, and how many of their files were sent and approved.
+  quantity: Number, setOf: Number, sent: Number, approved: Number,
   activity: [{ kind: String, text: String, actor: String, actorName: String, at: Date }]
 }, timestamps)
 taskSchema.index({ assignees: 1, createdAt: -1 })

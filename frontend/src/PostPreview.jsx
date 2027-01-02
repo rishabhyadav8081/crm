@@ -19,18 +19,18 @@ function Avatar({ client, platform, name }) {
   return <span className="pv-avatar" aria-hidden="true">{failed ? (name || '?').slice(0, 1).toUpperCase() : <img src={'/api/social/avatars/' + client + '/' + platform} alt="" onError={() => setFailed(true)} />}</span>
 }
 // One picture or video. `fit` is contain when the platform shows all of it, and cover when the platform cuts it.
-function Shot({ item, index, name, cover, fit = 'cover', blur = false, playable = false, measured }) {
+function Shot({ item, index, name, cover, poster, fit = 'cover', blur = false, playable = false, measured }) {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(false)
   const video = previewType(name) === 'video', base = fileUrl(item, index)
   const report = (width, height, seconds) => width && height && measured?.({ ratio: width / height, seconds })
   const sources = video ? [] : [base + '/thumbnail?size=large', base + '/view']
-  const picture = video ? cover && coverUrl(cover) : sources[step]
+  const picture = video ? poster || (cover && coverUrl(cover)) : sources[step]
   return <span className={'pv-shot pv-' + fit}>
     {blur && picture && <img className="pv-blur" src={picture} alt="" />}
     {video && step === 0 ? <video src={base + '/view' + (playing ? '' : '#t=0.1')} muted={!playing} autoPlay={playing} controls={playing} playsInline preload="metadata" tabIndex={playing ? 0 : -1}
       onLoadedMetadata={event => report(event.currentTarget.videoWidth, event.currentTarget.videoHeight, event.currentTarget.duration)} onError={() => setStep(1)} />
-      : video && !cover ? <img src={base + '/thumbnail?size=large'} alt="" onError={event => { event.currentTarget.hidden = true }} /> : null}
+      : video && !picture ? <img src={base + '/thumbnail?size=large'} alt="" onError={event => { event.currentTarget.hidden = true }} /> : null}
     {picture && !playing && <img src={picture} alt="" onLoad={event => !video && report(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} onError={() => !video && setStep(value => value + 1)} />}
     {!video && !picture && <span className="pv-missing">No preview for this file type</span>}
     {video && playable && !playing && step === 0 && <button type="button" className="pv-play" aria-label="Play video" onClick={() => setPlaying(true)}><Play size={22} fill="currentColor" /></button>}
@@ -56,7 +56,9 @@ function InstagramPost({ item, post, files, client, handle, text, story }) {
   const [slide, setSlide] = useState(0)
   const [shape, setShape] = useState(0)
   const file = files[Math.min(slide, files.length - 1)], single = files.length === 1, video = isVideo(file)
-  if (story || (single && video)) return <div className="pv-tall"><Shot key={file.index} item={item.id} index={file.index} name={file.name} cover={story ? '' : post.thumbnail} fit="contain" playable />
+  const behind = !story && single && post.video
+  if (story || (single && video) || behind) return <div className="pv-tall">{behind ? <Shot key={behind.fileId} item={behind.item} index={behind.index} name={behind.name} poster={fileUrl(item.id, file.index) + '/view'} fit="contain" blur playable />
+    : <Shot key={file.index} item={item.id} index={file.index} name={file.name} cover={story ? '' : post.thumbnail} fit="contain" playable />}
     {story ? <div className="pv-story-head"><i /><span><Avatar client={client} platform="Instagram" name={handle} /><strong>{handle}</strong></span></div>
       : <><div className="pv-reel-side" aria-hidden="true"><Heart /><MessageCircle /><Send /><MoreHorizontal /></div><div className="pv-reel-foot"><span><Avatar client={client} platform="Instagram" name={handle} /><strong>{handle}</strong></span><Words text={text} limit={45} lines={1} /></div></>}</div>
   return <div className="pv-card pv-instagram"><div className="pv-head"><Avatar client={client} platform="Instagram" name={handle} /><strong>{handle}</strong><MoreHorizontal size={18} aria-hidden="true" /></div>
@@ -102,11 +104,11 @@ function XPost({ item, files, client, name, handle, text, at }) {
 }
 
 // The profile grid cuts every post to 3:4 from the middle. Feed pictures already have the border the CRM adds.
-function Tile({ item, index, name, cover, several }) {
+function Tile({ item, index, name, cover, several, video }) {
   const [shape, setShape] = useState(0)
   const reel = isVideo({ name }) && !several
   return <><span className="pv-tile-shot" style={reel ? undefined : { aspectRatio: feedShape(shape), width: 'auto' }}><Shot item={item} index={index} name={name} cover={cover} fit={reel || isVideo({ name }) ? 'cover' : 'contain'} blur={!isVideo({ name })} measured={({ ratio }) => setShape(ratio)} /></span>
-    {(several || reel) && <span className="pv-kind" aria-hidden="true">{several ? <Copy size={13} /> : <Clapperboard size={13} />}</span>}</>
+    {(several || reel || video) && <span className="pv-kind" aria-hidden="true">{several ? <Copy size={13} /> : <Clapperboard size={13} />}</span>}</>
 }
 function LiveTile({ client, entry }) {
   const [failed, setFailed] = useState(false)
@@ -125,8 +127,8 @@ function InstagramGrid({ item, posts, client, handle, day, look, selected, selec
   return <><div className="pv-card pv-profile"><div className="pv-profile-head"><Avatar client={client} platform="Instagram" name={handle} /><div><strong>{look?.profile?.handle || handle}</strong><ul><li><b>{count(look?.profile?.posts)}</b> posts</li><li><b>{count(look?.profile?.followers)}</b> followers</li><li><b>{count(look?.profile?.following)}</b> following</li></ul></div></div>
     <div className="pv-grid-tab" aria-hidden="true"><Grid3x3 size={18} /></div>
     <div className="pv-grid">{tiles.map(tile => tile.own ? <button type="button" key={'own' + tile.index} className={'pv-tile pv-own' + (tile.index === selected ? ' on' : '')} aria-label={'Post number ' + tile.own + ' to go out, ' + clockOf(tile.at)} onClick={() => select(tile.index)}>
-      <Tile item={item.id} index={tile.post.files[0]} name={item.attachments[tile.post.files[0]].name} cover={tile.post.thumbnail} several={tile.post.files.length > 1} /><b>{tile.own}</b></button>
-      : <span key={(tile.live || tile.entry).id} className="pv-tile">{tile.live ? <LiveTile client={client} entry={tile.live} /> : <><Tile item={tile.entry.item} index={tile.entry.index} name={tile.entry.name} cover={tile.entry.thumbnail} several={tile.entry.several} /><i title={tile.entry.title}><Clock3 size={11} aria-hidden="true" />{tile.at.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}</i></>}</span>)}</div></div>
+      <Tile item={item.id} index={tile.post.files[0]} name={item.attachments[tile.post.files[0]].name} cover={tile.post.thumbnail} several={tile.post.files.length > 1} video={Boolean(tile.post.video)} /><b>{tile.own}</b></button>
+      : <span key={(tile.live || tile.entry).id} className="pv-tile">{tile.live ? <LiveTile client={client} entry={tile.live} /> : <><Tile item={tile.entry.item} index={tile.entry.index} name={tile.entry.name} cover={tile.entry.thumbnail} several={tile.entry.several} video={tile.entry.reel} /><i title={tile.entry.title}><Clock3 size={11} aria-hidden="true" />{tile.at.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}</i></>}</span>)}</div></div>
     <p className="pv-note">{!look ? 'Loading the posts that are already on Instagram…' : look.problem || (look.connected ? 'The newest post is at the top left. Pinned posts are not shown in their pinned place.' : 'Connect this client’s Instagram to see the posts that are already there.')}{planned.length > 0 && ' A clock marks posts that are already scheduled.'}</p>
     <h4>Posting order</h4><ol className="pv-order">{order.map((entry, position) => <li key={entry.index}><b>{position + 1}</b><span className="pv-order-shot"><Shot item={item.id} index={entry.post.files[0]} name={item.attachments[entry.post.files[0]].name} cover={entry.post.thumbnail} /></span>
       <span><strong>{entry.post.title || 'Post ' + (entry.index + 1)}</strong><small>{dayOf(entry.at)}, {clockOf(entry.at)}</small></span>
@@ -162,6 +164,7 @@ export function PostPreview({ item, client, clientName, connections, platforms, 
       {posts.length > 1 && <div className="pv-pick"><button type="button" className="icon-button" aria-label="Previous post" disabled={!selected} onClick={() => setChosen(selected - 1)}><ChevronLeft size={18} /></button><span>Post {selected + 1} of {posts.length}</span><button type="button" className="icon-button" aria-label="Next post" disabled={selected === posts.length - 1} onClick={() => setChosen(selected + 1)}><ChevronRight size={18} /></button></div>}
       {files.some(file => file.link) ? <p className="pv-empty">This file is a Drive link, so it has no preview.</p>
         : !fitsPlatform(platform, files) ? <p className="pv-empty">YouTube takes only videos, so this picture is not posted there.</p> : <View key={platform + post.files.join()} {...props} />}
+      {platform === 'Instagram' && post.video && <p className="pv-note">The creative is the cover. Press play to see the video people watch.</p>}
       {story && platform === 'Instagram' ? <p className="pv-note">Stories show only the picture or video. The title and description are not posted.</p> : titleNotes[platform] && <p className="pv-note">{titleNotes[platform]}</p>}</>}
   </aside>
 }

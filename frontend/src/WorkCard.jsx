@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Clapperboard, ClipboardList, Clock3, Film, Image, Smartphone, Star } from 'lucide-react'
-import { duration, isLate, isRunning, taskKinds, timeSpent } from '../../shared/work.js'
+import { duration, filesNeeded, isCombined, isLate, isOpen, isRunning, taskKinds, timeSpent } from '../../shared/work.js'
 import { formatDate } from './ui.jsx'
+import './bulk.css'
 
 export const taskIcons = { graphic: Image, story: Smartphone, reel: Film, video: Clapperboard, other: ClipboardList }
 export const clockLabel = time => {
@@ -24,6 +25,8 @@ export function taskState(task, now) {
   if (task.status === 'In progress') return isRunning(task) ? { key: 'working', label: 'Working now' } : { key: 'paused', label: 'Paused' }
   return { key: 'new', label: '' }
 }
+// How far a combined task is.
+export const SentCount = ({ task }) => isCombined(task) && isOpen(task) ? <span className="wb-count"><span>{task.sent || 0} of {filesNeeded(task)} sent</span><progress max={filesNeeded(task)} value={task.sent || 0} aria-label="Files sent" /></span> : null
 export function TaskCard({ task, clients, now, number, showDate, canArrange, open, setPriority, drag, className = '', dropProps }) {
   const Icon = taskIcons[task.kind] || ClipboardList
   const state = taskState(task, now)
@@ -35,6 +38,7 @@ export function TaskCard({ task, clients, now, number, showDate, canArrange, ope
       <span className="wb-title">{number && <b className="wb-number">{number}</b>}<span>{task.title}</span></span>
       <span className="wb-meta"><Icon size={13} aria-hidden="true" /><span>{client || taskKinds[task.kind || 'other']}</span></span>
       <span className="wb-meta"><Clock3 size={13} aria-hidden="true" /><span>{showDate ? dueLabel(task) : clockLabel(task.time)}{ms > 60_000 && ' · ' + duration(ms) + ' spent'}</span></span>
+      <SentCount task={task} />
       {(task.priority || state.label) && <span className="wb-tags">{task.priority && <i className="wb-tag wb-tag-important">Priority</i>}{state.label && <i className={'wb-tag wb-tag-' + state.key}>{state.label}</i>}</span>}
     </button>
     {setPriority && !['done', 'review'].includes(state.key) && <button type="button" className="icon-button wb-star" aria-pressed={Boolean(task.priority)} title={task.priority ? 'Remove priority' : 'Make priority'}

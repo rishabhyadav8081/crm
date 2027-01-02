@@ -1,8 +1,8 @@
 import React from 'react'
 import { Check, Pause, Play, Upload } from 'lucide-react'
-import { duration, inOrder, isLate, isOpen, isRunning, needsFiles, personReport, taskKinds, timeSpent } from '../../shared/work.js'
+import { duration, inOrder, isCombined, isLate, isOpen, isRunning, needsFiles, personReport, taskKinds, timeSpent } from '../../shared/work.js'
 import { Empty, today } from './ui.jsx'
-import { dueLabel, TaskCard, taskIcons, taskState } from './WorkCard.jsx'
+import { dueLabel, SentCount, TaskCard, taskIcons, taskState } from './WorkCard.jsx'
 
 // One person's work, in order. The first one is what to do now.
 export function MyWork({ user, tasks, clients, now, open, update, busy }) {
@@ -22,12 +22,13 @@ export function MyWork({ user, tasks, clients, now, open, update, busy }) {
         <b className="wb-number">{index + 1}</b>
         <button type="button" className="mw-main" onClick={() => open(task)}><strong>{task.title}</strong>
           <span className="wb-meta"><Icon size={14} aria-hidden="true" /><span>{taskKinds[task.kind || 'other']}{task.client && ' · ' + (clients.find(client => client._id === task.client)?.title || 'Client')} · Due {dueLabel(task)}</span></span>
+          <SentCount task={task} />
           {(task.priority || state.label) && <span className="wb-tags">{task.priority && <i className="wb-tag wb-tag-important">Priority</i>}{state.label && <i className={'wb-tag wb-tag-' + state.key}>{state.label}</i>}</span>}
           {comment && <span className="mw-comment">{comment}</span>}</button>
         <div className="mw-actions"><span className="mw-time">{ms > 60_000 || running ? duration(ms) : ''}</span>
           {running ? <button type="button" className="button secondary" disabled={busy} onClick={() => update(task, { action: 'timer', running: false })}><Pause size={15} />Pause</button>
             : <button type="button" className={'button ' + (index === 0 ? 'primary' : 'secondary')} disabled={busy} onClick={() => update(task, { action: 'timer', running: true })}><Play size={15} />{ms > 0 ? 'Continue' : 'Start'}</button>}
-          {needsFiles(task) ? <button type="button" className="button secondary" onClick={() => open(task)}><Upload size={15} />Send files</button>
+          {needsFiles(task) ? <button type="button" className="button secondary" onClick={() => open(task)}><Upload size={15} />{isCombined(task) ? 'Upload' : 'Send files'}</button>
             : <button type="button" className="button secondary" disabled={busy} onClick={() => update(task, { action: 'status', status: 'Complete' })}><Check size={15} />Done</button>}</div>
       </li>
     })}</ol> : <section className="panel"><Empty title="Nothing in line" text="New work appears here in the order to do it." /></section>}

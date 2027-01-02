@@ -1,9 +1,11 @@
 import { management } from '../../shared/workspace.js'
-import { assignsWork, duration, fileKinds, isCameraWorker, isLate, isRunning, needsFiles, taskKinds, taskStatuses as statuses, timeSpent } from '../../shared/work.js'
+import { assignsWork, duration, fileKinds, isCombined, isCameraWorker, isLate, isRunning, needsFiles, taskKinds, taskStatuses as statuses, timeSpent } from '../../shared/work.js'
 import { useSelectDelete } from './SelectDelete.jsx'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Flag, Pause, Pencil, Play, Plus, RefreshCw, Upload } from 'lucide-react'
 import { ClientRequests } from './ClientRequests.jsx'
+import { BulkUpload } from './BulkUpload.jsx'
+import { TransferRequests, TransferWork } from './Transfers.jsx'
 import { DropDialog } from './ContentBox.jsx'
 import { contentState } from './ContentCalendarGrid.jsx'
 import { MediaCollage } from './ContentMedia.jsx'
@@ -12,13 +14,14 @@ import { FolderFiles } from './CameraFiles.jsx'
 import { BoardFilters, LineUp, WeekBoard } from './WorkBoard.jsx'
 import { MyWork } from './MyWork.jsx'
 import { FixedWork, WorkReport } from './WorkReport.jsx'
-import { dueLabel, useNow } from './WorkCard.jsx'
+import { dueLabel, SentCount, useNow } from './WorkCard.jsx'
 import './people.css'
 import './content-calendar.css'
 import './work.css'
 
 // Finished files go to the content box under the task's name, ready for the social media team.
-function TaskContent({ task, reload }) {
+function TaskContent({ task, user, reload }) {
+  const combined = isCombined(task)
   const [data, setData] = useState(null)
   const [settings, setSettings] = useState(null)
   const [open, setOpen] = useState(false)
@@ -28,12 +31,14 @@ function TaskContent({ task, reload }) {
   useEffect(() => { void load() }, [load])
   useEffect(() => { api('/handoff-drive').then(setSettings).catch(() => setSettings({ enabled: false })) }, [])
   return <section className="task-content">
-    <div className="task-content-head"><div><h3>Finished files</h3><p>These go to a manager and admin for approval, then to posting.</p></div>
-      <button type="button" className="button primary" disabled={!data || !settings} onClick={() => setOpen(true)}><Upload size={16} />Send files</button></div>
+    <div className="task-content-head"><div><h3>Finished files</h3><p>{combined ? 'Upload them together as a ZIP or files, now or in parts. ' : ''}These go to a manager and admin for approval, then to posting.</p></div>
+      <button type="button" className="button primary" disabled={!data || !settings} onClick={() => setOpen(true)}><Upload size={16} />{combined ? 'Bulk upload' : 'Send files'}</button></div>
+    <SentCount task={task} />
     {!!data?.items.length && <ul>{data.items.map(item => <li key={item.id}><MediaCollage item={item} /><strong>{item.title}</strong>
       <span>{item.date ? formatDate(item.date) + ' · ' : ''}{contentState(item).label}</span>{item.review?.state === 'rejected' && <><p className="rv-comment">{item.review.comment}</p><a className="text-button" href={'#dropbox/' + item.id}>Change the files</a></>}</li>)}</ul>}
     {error && <p className="error" role="alert">{error}</p>}
-    {open && <DropDialog task={task} clients={data.clients} settings={settings} close={() => setOpen(false)}
+    {open && combined && <BulkUpload user={user} task={task} clients={data.clients} settings={settings} close={() => setOpen(false)} saved={async () => { setOpen(false); await Promise.all([load(), reload()]) }} />}
+    {open && !combined && <DropDialog user={user} task={task} clients={data.clients} settings={settings} close={() => setOpen(false)}
       saved={async () => { setOpen(false); await Promise.all([load(), reload()]) }} />}
   </section>
 }
@@ -54,7 +59,7 @@ export function TaskForm({ title = 'Assign task', task, defaults, clients, proje
     setError('')
     try {
       await save({ title: form.get('title'), description: form.get('description'), deadline: form.get('deadline'), time: form.get('time'), client, project: form.get('project') || '',
-        kind, priority: form.get('priority') === 'on', assignees: form.getAll('assignees') })
+        kind, priority: form.get('priority') === 'on', ...(fileKinds.includes(kind) && client ? { quantity: Number(form.get('quantity')) || 1 } : {}), assignees: form.getAll('assignees') })
     } catch (problem) { setError(problem.message); setWorking(false) }
   }
   return <Dialog title={task ? 'Edit task' : title} close={close} busy={working} className="cc-dialog">
@@ -63,6 +68,7 @@ export function TaskForm({ title = 'Assign task', task, defaults, clients, proje
       <label>Client<select value={client} onChange={event => setClient(event.target.value)}><option value="">No client</option>
         {clients.map(entry => <option key={entry._id} value={entry._id}>{entry.title}</option>)}</select></label>
       <label>Type<select value={kind} onChange={event => setKind(event.target.value)}>{Object.entries(taskKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      {contentKind(kind) && client && <label className="wide">{task?.setOf > 1 ? 'How many sets' : 'How many'}<small>More than one makes one combined task with its own progress</small><input name="quantity" type="number" min={1} max={100} required defaultValue={task?.quantity || 1} /></label>}
       <label>Deadline<input name="deadline" type="date" required defaultValue={task?.deadline || defaults?.deadline || today()} /></label>
       <label>Time<input name="time" type="time" required defaultValue={task?.time || '18:00'} /></label>
       {(listed.length > 0 || task?.project) && <label className="wide">Project<small>Optional</small><select name="project" key={client} defaultValue={task?.project || ''}><option value="">No project</option>
@@ -139,8 +145,9 @@ function TaskDetail({ task, user, team, clients, projects, manage, admin, close,
         {manage && <button className="button secondary" disabled={busy} onClick={edit}><Pencil size={15} />Edit task</button>}
         {manage && <button type="button" className="button secondary" disabled={busy} onClick={duplicate}><Copy size={15} />Duplicate</button>}
       </div>
+      {mine && !handedIn && <TransferWork key={task._id} type="task" id={task._id} title={task.title} user={user} moved={async () => { await reload(); close() }} />}
       {!!task.media?.length && <TaskMedia task={task} />}
-      {(manage || (mine && task.client)) && <TaskContent task={task} reload={reload} />}
+      {(manage || (mine && task.client)) && <TaskContent task={task} user={user} reload={reload} />}
       <div className="history"><h3>Activity</h3>{selection.controls}{selection.feedback}<ul>{[...task.activity].reverse().map(entry => <li key={entry._id}>
         {messages.includes(entry) && selection.checkbox(entry)}
         <strong>{entry.kind === 'Flag' && <Flag size={14} className="overdue" aria-label="Flag" />} {entry.kind}</strong>
@@ -162,7 +169,7 @@ function TaskDetail({ task, user, team, clients, projects, manage, admin, close,
 }
 
 const views = [['week', 'Week'], ['lineup', 'Line-up'], ['mine', 'My work'], ['report', 'Productivity'], ['fixed', 'Fixed monthly'], ['all', 'All tasks']]
-export function Tasks({ requests, refreshRequests, team, user, taskId, go }) {
+export function Tasks({ refreshCounts, requests, refreshRequests, team, user, taskId, go }) {
   const [tasks, setTasks] = useState(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -242,6 +249,7 @@ export function Tasks({ requests, refreshRequests, team, user, taskId, go }) {
     {error && <p className="error" role="alert">{error}</p>}
     {form}
     {reviews && ['week', 'all'].includes(shown) && <ClientRequests requests={requests} team={team} refresh={refreshRequests} reloadTasks={load} />}
+    {reviews && ['week', 'lineup', 'all'].includes(shown) && <TransferRequests go={go} changed={async () => { await Promise.all([load(), refreshCounts()]) }} />}
     {board && <div className="wb-filters"><BoardFilters team={team} tasks={tasks || []} clients={clients} filters={filters} setFilters={setFilters} /></div>}
     {!tasks && shown !== 'all' && !error && <p role="status">Loading work…</p>}
     {tasks && shown === 'week' && <WeekBoard {...boardProps} showLineUp={person => { setFilters({ ...filters, person }); go('tasks/lineup') }} />}

@@ -25,11 +25,14 @@ export const SocialImage = mongoose.model('SocialImage', new Schema({ owner: Str
 // One post on one platform. The account is looked up when posting, so a change in the client's profiles is always followed.
 const post = new Schema({
   item: String, client: String, platform: { type: String, enum: autoPlatforms }, files: [Number], order: Number, title: String, text: String, ownText: Boolean,
-  type: String, privacy: String, madeForKids: Boolean, thumbnail: String, date: String, time: String, at: Date, createdBy: String,
+  type: String, privacy: String, madeForKids: Boolean, thumbnail: String,
+  // Instagram only: the video that goes out, when `files` is the creative used as its cover. It can belong to other content of the same client.
+  video: { type: new Schema({ item: String, index: Number, fileId: String, name: String, title: String }, { _id: false }), default: undefined }, date: String, time: String, at: Date, createdBy: String,
   state: { type: String, enum: ['scheduled', 'working', 'published', 'failed', 'check'], default: 'scheduled' }, runAt: Date, lease: Date, attempts: { type: Number, default: 0 },
   sending: Boolean, started: Date, progress: { type: Schema.Types.Mixed, default: {} }, error: String, note: String, url: String, externalId: String, publishedAt: Date
 }, { ...timestamps, minimize: false })
 post.index({ item: 1 })
+post.index({ 'video.item': 1 })
 post.index({ state: 1, runAt: 1 })
 export const SocialPost = mongoose.model('SocialPost', post)
 export const socialModels = [SocialApp, SocialAccount, ClientSocial, SocialSignIn, SocialInvite, SocialImage, SocialPost]

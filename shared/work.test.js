@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inOrder, isApproved, isCameraWorker, missingApproval, onlyCamera, personReport, rankBetween, rankOf, runningTime, spreadDates, contentApproved } from './work.js'
+import { filesNeeded, monthDue, unitsDone, inOrder, isApproved, isCameraWorker, missingApproval, onlyCamera, personReport, rankBetween, rankOf, runningTime, spreadDates, contentApproved } from './work.js'
 
 const task = (id, changes = {}) => ({ _id: id, title: id, deadline: '2027-01-10', time: '18:00', assignees: ['e'], status: 'Assigned', ...changes })
 test('important work comes first, then the nearest deadline', () => {
@@ -37,3 +37,13 @@ test('the report counts done, on-time, late and returned work', () => {
   assert.deepEqual([report.given, report.done, report.open, report.late, report.onTime, report.timed, report.sentBack, report.ms], [4, 2, 2, 1, 1, 2, 2, 3_600_000])
 })
 test('a timer that was left running overnight is capped', () => assert.equal(runningTime({ startedAt: '2027-01-01T10:00:00Z' }, Date.parse('2027-01-03T10:00:00Z')), 36_000_000))
+test('a combined task counts as the creatives in it', () => {
+  const now = Date.parse('2027-01-15T12:00:00+05:30')
+  const all = task('m', { quantity: 12, setOf: 1, sent: 7, kind: 'graphic', status: 'In progress', deadline: '2027-01-10' })
+  let report = personReport([all], 'e', '2027-01', now)
+  assert.deepEqual([report.given, report.done, report.open, report.late, report.kinds.graphic], [12, 7, 5, 5, 7])
+  report = personReport([{ ...all, status: 'In review', submittedAt: '2027-01-09T10:00:00+05:30' }], 'e', '2027-01', now)
+  assert.deepEqual([report.done, report.late, report.onTime, report.timed], [12, 0, 12, 12])
+  assert.equal(unitsDone({ quantity: 4, setOf: 3, sent: 8, status: 'In progress' }), 2); assert.equal(filesNeeded({ quantity: 4, setOf: 3 }), 12)
+})
+test('a monthly deadline that has passed moves to the end of the month', () => { assert.equal(monthDue('2027-01', 10, '2027-01-02'), '2027-01-10'); assert.equal(monthDue('2027-01', 10, '2027-01-11'), '2027-01-31'); assert.equal(monthDue('2027-02', 31, '2027-02-01'), '2027-02-28') })
